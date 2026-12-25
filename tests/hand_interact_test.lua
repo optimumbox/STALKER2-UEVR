@@ -7,12 +7,12 @@ Handed = { Left = 0, Right = 1 }
 local LB, RB, X = 0x100, 0x200, 0x4000
 uevr = { api = { dispatch_custom_event = function(_, name, data) sent[#sent + 1] = name .. " " .. data end },
 	params = { vr = { trigger_haptic_vibration = function() buzzes = buzzes + 1 end, get_left_joystick_source = function() end, get_right_joystick_source = function() end } },
-	sdk = { callbacks = { on_lua_event = function(f) on_event = f end } } }
+	sdk = { callbacks = { on_lua_event = function(f) on_event = f end, on_script_reset = function() end } } }
 local config = { dominantHand = 1 }
 local game = {}
 local left, right = {}, {}
 package.preload["libs/uevr_utils"] = function() return { registerPreEngineTickCallback = function(f) tick = f end, registerPreLevelChangeCallback = function() end } end
-package.preload["libs/controllers"] = function() return { getControllerLocation = function(id) return { X = id + 1, Y = 2, Z = 3 } end } end
+package.preload["libs/controllers"] = function() return { getController = function(id) return { get_address = function() return 100 + id end } end } end
 package.preload["Config.CONFIG"] = function() return config end
 package.preload["stalker2.gamestate"] = function() return game end
 package.preload["stalker2.gripgesture"] = function() return { inZone = function() return zone end } end
@@ -34,8 +34,8 @@ end
 local function rest() for _ = 1, 30 do poll(0) end end
 local function target(what) on_event("Stalker2.HandTarget", what) end
 
-tick(); is("report", sent[#sent], "Stalker2.Hands 20.0 1 1 1.00 2.00 3.00 1 2.00 2.00 3.00")
-tick(); is("not at once again", #sent, 1)
+tick(); is("report", sent[#sent], "Stalker2.Hands 20.0 1 100 101")
+clock = clock + 1; tick(); is("no news, no message", #sent, 1); clock = clock + 1.1; tick(); is("said again", #sent, 2)
 
 is("nothing near", poll(RB), RB); rest()
 target("right thing"); is("felt", buzzes, 1)
@@ -51,7 +51,7 @@ target("left thing"); is("left", poll(LB, 0, 0), X); rest()
 zone = true; is("at a holster", poll(LB), LB); rest(); zone = false
 defers = true; is("a grenade in the hand", poll(LB), LB); rest(); defers = false
 busy = true; is("reloading", poll(LB), LB); rest(); clock = clock + 1; tick()
-is("a busy hand is not reported", sent[#sent], "Stalker2.Hands 20.0 1 0 0 0 0 1 2.00 2.00 3.00"); busy = false
+is("a busy hand is not reported", sent[#sent], "Stalker2.Hands 20.0 1 0 101"); busy = false
 game.isTwoHanding = true; is("both hands on the gun", poll(LB), LB); rest(); game.isTwoHanding = false
 game.inMenu = true; is("in a menu", poll(LB), LB); rest(); clock = clock + 1; tick(); is("off", sent[#sent], "Stalker2.Hands off")
 local n = #sent; clock = clock + 1; tick(); is("said once", #sent, n); game.inMenu = false

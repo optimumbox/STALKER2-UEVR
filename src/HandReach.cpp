@@ -32,7 +32,7 @@ namespace {
     constexpr size_t LOST = 0x190;            // nothing was found: let go of the target
     constexpr uint8_t INTERACTIVE = 15;       // the game's trace channel for things that can be used
     constexpr uint8_t BLOCKS = 2;
-    constexpr uint64_t SEARCH_MS = 50, STALE_MS = 300;
+    constexpr uint64_t SEARCH_MS = 50, STALE_MS = 300, FORGET_MS = 5000;
     constexpr double STAY_CM = 3.0;           // so much nearer must another thing be to take over
 
     struct Vec { double x, y, z; };
@@ -41,7 +41,7 @@ namespace {
         bool operator==(const Weak&) const = default;
         explicit operator bool() const { return serial != 0; }
     };
-    struct Hand { bool there{}; Vec at{}; };
+    struct Hand { API::UObject* controller{}; int32_t index{}; bool there{}; Vec at{}; };
     struct Found { API::UObject* actor{}; Weak what{}, part{}; int hand{-1}; bool item{}; double score{1e9}; };
 
     using update_t = void(void* self);
@@ -139,6 +139,17 @@ namespace {
 
     int32_t index_of(API::UObject* object) { return *(int32_t*)((uint8_t*)object + 0xC); }
 
+    // Where the hand is. Its component may be gone by now: then its place in the list of objects is empty or another's.
+    void find_hand(Engine& e, Hand& hand) {
+        hand.there = false;
+        const auto objects = API::FUObjectArray::get();
+        if(hand.controller == nullptr || objects == nullptr || objects->get_object(hand.index) != hand.controller || !hand.controller->is_a(e.scene)) return;
+        e.place.clear();
+        e.place.run(hand.controller);
+        hand.at = e.place.get<Vec>(e.p_result);
+        hand.there = hand.at.x != 0.0 || hand.at.y != 0.0 || hand.at.z != 0.0;
+    }
+
     // The best thing within reach of one hand. `now`: what is touched already.
     Found search(Engine& e, API::UObject* pawn, int hand, const Found& now) {
         static uint8_t s_types[24]{};
@@ -222,7 +233,7 @@ namespace {
         const auto now = GetTickCount64();
         const auto pawn = API::get()->get_local_pawn(0);
         g_updated_at = now;
-        const auto e = now - g_hands_at < STALE_MS && pawn != nullptr ? engine() : nullptr;
+        const auto e = now - g_hands_at < FORGET_MS && pawn != nullptr ? engine() : nullptr;
         if(e == nullptr) {
             g_found = {};
             g_original(self);
@@ -234,6 +245,7 @@ namespace {
             g_searched_at = now;
             Found best{};
             for(int hand = 0; hand < 2; ++hand) {
+                find_hand(*e, g_hands[hand]);
                 if(!g_hands[hand].there) continue;
                 const auto found = search(*e, pawn, hand, g_found);
                 if(found.score < best.score) best = found;
@@ -269,19 +281,21 @@ namespace {
     }
 }
 
-// "reach eyes left x y z right x y z": centimetres; whether looking still counts; for each hand whether it takes part. Empty: off.
+// "reach eyes left right": centimetres; whether looking still counts; each hand's motion controller component, 0: it takes no part.
 void on_hands(const char* data) {
-    int eyes = 1, left = 0, right = 0;
+    int eyes = 1;
     double reach = 0;
-    Vec a{}, b{};
-    if(std::sscanf(data, "%lf %d %d %lf %lf %lf %d %lf %lf %lf", &reach, &eyes, &left, &a.x, &a.y, &a.z, &right, &b.x, &b.y, &b.z) != 10 || !(reach > 0.0 && reach <= 100.0)) {
+    unsigned long long hands[2]{};
+    if(std::sscanf(data, "%lf %d %llu %llu", &reach, &eyes, &hands[0], &hands[1]) != 4 || !(reach > 0.0 && reach <= 100.0)) {
         g_hands_at = 0;
         return;
     }
     g_reach = reach;
     g_eyes = eyes != 0;
-    g_hands[0] = {left != 0, a};
-    g_hands[1] = {right != 0, b};
+    for(int i = 0; i < 2; ++i) {
+        const auto controller = (API::UObject*)hands[i]; // Alive: the script holds it now.
+        g_hands[i] = {controller, controller != nullptr ? index_of(controller) : 0};
+    }
     g_hands_at = GetTickCount64();
 }
 

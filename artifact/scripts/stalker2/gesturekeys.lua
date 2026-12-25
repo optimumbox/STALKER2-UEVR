@@ -17,6 +17,7 @@ require("Config.CONFIG")
 local GripGesture = require("stalker2.gripgesture")
 local gameState = require("stalker2.gamestate")
 local uevrUtils = require("libs/uevr_utils")
+local flashlight = require("stalker2.flashlight")
 local swapSpeed = require("stalker2.swap_speed") -- faster unequip / equip animations after a weapon-slot key
 
 local M = {}
@@ -164,6 +165,21 @@ end
 function M.sendKey(key)
     tap(key)
     watchOutcome(key, true)
+end
+
+-- The flashlight needs no key (stalker2/flashlight.lua). The squeeze is taken, as with a key.
+function M.toggleFlashlight()
+    flashlight.toggle(function() tap("L") end)
+end
+function M.flashlightCB(gesture, context)
+    local new = flashlight.new_squeeze(gesture.gripGesture.isActive, gesture:JustActivated())
+    if gesture:JustActivated() then
+        if not Config.gestures.flashlight then return end
+        gesture.gripGesture:Lock()
+        if new then M.toggleFlashlight() end
+    elseif gesture:JustDeactivated() then
+        gesture.gripGesture:Unlock()
+    end
 end
 
 -- The key held for holdSeconds (after the primer), e.g. the game's tap-vs-hold quickslot bindings

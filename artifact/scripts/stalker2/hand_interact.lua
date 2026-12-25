@@ -12,13 +12,14 @@ local mc = require("gestures.motioncontrollergestures")
 
 local M = {}
 
-local EVERY_S = 0.045        -- how often the hands are reported; the plugin forgets them after 0.3 s
+local EVERY_S = 0.045
+local REPEAT_S = 2.0         -- the same said again; the plugin forgets the hands after 5 s
 local MIN_PRESS_S = 0.12     -- the game must see the button at least this long
 local LEFT, RIGHT = 1, 2
 local BUTTON = { XINPUT_GAMEPAD_LEFT_SHOULDER, XINPUT_GAMEPAD_RIGHT_SHOULDER } -- how the grips arrive
 local INTERACT = XINPUT_GAMEPAD_X
 
-local next_at, sent = 0, false
+local next_at, sent, said, said_at = 0, false, nil, 0
 local target_hand, target_item = nil, false
 local owner = nil                  -- the pad with a grip down: the game asks for several
 local was = { false, false }       -- each grip a moment ago
@@ -43,15 +44,23 @@ local function on_gun(hand)
 	return hand == off and _G.ptmBlocksTwoHanding ~= nil and _G.ptmBlocksTwoHanding() == true
 end
 
+local function off()
+	if sent then uevr.api:dispatch_custom_event("Stalker2.Hands", "off") end
+	sent, said = false, nil
+end
+
 local function report()
 	local function part(hand, id)
-		if on_gun(hand) or (hand == LEFT and carrying()) then return "0 0 0 0" end
-		local at = controllers.getControllerLocation(id)
-		if at == nil or (at.X == 0 and at.Y == 0 and at.Z == 0) then return "0 0 0 0" end
-		return string.format("1 %.2f %.2f %.2f", at.X, at.Y, at.Z)
+		if on_gun(hand) or (hand == LEFT and carrying()) then return 0 end
+		local controller = controllers.getController(id, true)
+		return controller ~= nil and controller:get_address() or 0
 	end
-	uevr.api:dispatch_custom_event("Stalker2.Hands", string.format("%.1f %d %s %s", tonumber(Config.handInteractReach) or 20.0,
-		Config.handInteractLook == false and 0 or 1, part(LEFT, Handed.Left), part(RIGHT, Handed.Right)))
+	-- Every message is written to the log by every plugin: only the news, not where the hands are.
+	local say = string.format("%.1f %d %d %d", tonumber(Config.handInteractReach) or 20.0, Config.handInteractLook == false and 0 or 1, part(LEFT, Handed.Left), part(RIGHT, Handed.Right))
+	local now = os.clock()
+	if say == said and now - said_at < REPEAT_S then return end
+	said, said_at = say, now
+	uevr.api:dispatch_custom_event("Stalker2.Hands", say)
 end
 
 uevrUtils.registerPreEngineTickCallback(function()
@@ -59,8 +68,7 @@ uevrUtils.registerPreEngineTickCallback(function()
 	if now < next_at then return end
 	next_at = now + EVERY_S
 	if idle() then
-		if sent then uevr.api:dispatch_custom_event("Stalker2.Hands", "off") end
-		sent = false
+		off()
 		return
 	end
 	sent = pcall(report)
@@ -120,7 +128,11 @@ function M.onInput(state, user_index)
 	state.Gamepad.wButtons = state.Gamepad.wButtons | INTERACT
 end
 
-function M.reset() target_hand, target_item, pressing, owner, was = nil, false, nil, nil, { false, false } end
+function M.reset()
+	off()
+	target_hand, target_item, pressing, owner, was = nil, false, nil, nil, { false, false }
+end
+uevr.sdk.callbacks.on_script_reset(M.reset)
 uevrUtils.registerPreLevelChangeCallback(M.reset)
 
 return M
