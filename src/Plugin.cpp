@@ -5,6 +5,7 @@
 #include <iostream>
 
 #include "Plugin.hpp"
+#include "HandReach.hpp"
 #include "glm/fwd.hpp"
 #include "utility/Module.hpp"
 #include "utility/Scan.hpp"
@@ -243,6 +244,7 @@ void Stalker2VR::on_initialize() {
 
 void Stalker2VR::on_pre_engine_tick(API::UGameEngine* engine, float delta) {
     m_game_thread_id.store(GetCurrentThreadId()); // for the aim hook's thread check
+    hand_reach::on_tick();
     if(!m_shot_aim_done && m_aim_function != 0 && ++m_shot_aim_wait >= 60) { m_shot_aim_wait = 0; hook_shot_aim(); }
 
     // Only runs until the aim hook is placed (normally it already is, from on_initialize).
@@ -369,6 +371,7 @@ bool Stalker2VR::hook_aim() {
 void Stalker2VR::hook() {
     hook_aim();
     hook_scatter();
+    hand_reach::hook();
 }
 
 // ---- Shots ----
@@ -394,6 +397,8 @@ void Stalker2VR::on_custom_event(const char* event_name, const char* event_data)
         }
     } else if(std::strcmp(event_name, "Stalker2.ShotsFollowSights") == 0) {
         m_shots_follow_sights = event_data[0] != '0';
+    } else if(std::strcmp(event_name, "Stalker2.Hands") == 0) {
+        hand_reach::on_hands(event_data);
     }
 }
 

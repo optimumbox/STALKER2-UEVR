@@ -28,6 +28,7 @@ local manualBolt = require("stalker2.manual_bolt") -- bolt-action rifles: the bo
 local rackSlide = require("stalker2.rack_slide") -- rack to chamber after an empty manual reload (driven by ptmReload)
 local gunAlign = require("stalker2.gun_align")
 local offHandGrab = require("stalker2.offhand_grab")
+local handInteract = require("stalker2.hand_interact") -- things are used by the hand that touches them
 require("stalker2.crosshair") -- hides the game's crosshair
 require("stalker2.steady_sun") -- sun shadows do not flicker back and forth
 require("stalker2.flat_hair") -- people's hair as flat cards: about 0.9 ms a frame when anyone is in view
@@ -2422,6 +2423,9 @@ uevr.sdk.callbacks.on_xinput_get_state(function(retval, user_index, state)
     -- The off hand's trigger at a gun's fore grip takes the gun; elsewhere it stays the game's (the wheel).
     if not (gameState.inMenu or gameState.isInventoryPDA) then pcall(offHandGrab.onInput, state, user_index) end
 
+    -- A squeeze of the hand that touches something uses it (stalker2/hand_interact.lua).
+    pcall(handInteract.onGrips, state, user_index)
+
     -- X <-> B swap (applied unconditionally before any guards)
     if state ~= nil and Config.swapXandB then
         local buttons = state.Gamepad.wButtons
@@ -2527,6 +2531,7 @@ uevr.sdk.callbacks.on_xinput_get_state(function(retval, user_index, state)
     end
 
     gamepadState:Update(state)
+    pcall(handInteract.onInput, state, user_index)
 
     -- VR selection wheel: the final pad state (LB = the game's wheel button after the remap above).
     -- Must stay LAST: while the wheel is held it takes every input except LB away from the game.
@@ -3032,6 +3037,15 @@ uevr.lua.add_script_panel("Stalker 2 VR", function()
     if Config.offHandGrab then
         local reachChanged, newReach = imgui.slider_float("Reach to the Fore Grip (cm)", tonumber(Config.offHandGrabReach) or 14.0, 8.0, 30.0)
         if reachChanged then Config.offHandGrabReach = newReach; changed = true end
+    end
+
+    local touchChanged, newTouch = imgui.checkbox("Use Things by Hand (Grip or X near them)", Config.handInteract)
+    if touchChanged then Config.handInteract = newTouch; changed = true end
+    if Config.handInteract then
+        local nearChanged, newNear = imgui.slider_float("Reach of the Hands (cm)", tonumber(Config.handInteractReach) or 20.0, 8.0, 40.0)
+        if nearChanged then Config.handInteractReach = newNear; changed = true end
+        local lookChanged, newLook = imgui.checkbox("Looking at Things Still Works Too", Config.handInteractLook)
+        if lookChanged then Config.handInteractLook = newLook; changed = true end
     end
 
     local twoHandedChanged, newTwoHanded = imgui.checkbox("Two-Handed Aiming", Config.twoHandedAiming)

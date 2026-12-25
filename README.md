@@ -102,6 +102,7 @@ Enabled by default. Turn **Manual Reload** off in the options menu to use the ga
 * **Rhino Revolver:** Insert the speedloader, then flick your right hand to close the cylinder.
 
 ### Items & Binoculars
+* **Use Things by Hand:** Bring either hand near something you can use (a body, a crate, a door, a switch, an item) and the game's own prompt appears for it, wherever you look. Squeeze that hand's **Grip**, or press **X**. With no hand near anything, looking at things works as before; this and the reach are in the options menu. Loose items under the left hand keep the pickup below on **Left Grip**; **X** or **Right Grip** puts them in your inventory at once.
 * **Physical Item Pickup:** Put your left hand on an item in the world and hold **Left Grip** to pick it up; let go to drop it. Dropped items fall and bounce with the speed of your hand, so you can also toss them. Release it over your left shoulder to put it in your inventory (can be turned off in Gestures Toggles).
 * **Binoculars:** Both lenses show a magnified view; raise them to your eyes to look through. Click the **Right Thumbstick** to cycle zoom. Your right hand holds them where the game does, with the game's own finger pose.
 
