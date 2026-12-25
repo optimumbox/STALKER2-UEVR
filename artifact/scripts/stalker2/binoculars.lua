@@ -96,12 +96,14 @@ local PROFILE_DEFAULTS = {
     discSeparation = 6.8,                    -- cm between discs when they share one anchor bone
     brightness = 1.0,
     exposureBias = 0.0,                      -- capture AutoExposureBias override (stops, pre-tonemap)
+    worldBrightness = 1.0,                   -- used instead of the two above while worldExposure is on
     zoomFOVs = { 20.0, 10.0, 5.0 },          -- capture FOV per zoom step (deg), widest first
     zoomIndex = 1,
 }
 -- Global settings.
 local GLOBAL_DEFAULTS = {
     enabled = true,
+    worldExposure = true,                    -- picture in the world's light, as in Base/scope.lua (scopeWorldExposure)
     sleepDistance = 60.0,                    -- cm lens->HMD: stop capturing beyond this
     textureSize = 512,
     screenPercentage = 50.0,
@@ -309,11 +311,12 @@ end
 
 local function applyBrightness()
     local p = prof()
+    local gain = cfg().worldExposure ~= false and p.worldBrightness or p.brightness
     for _, mid in ipairs(discMaterials) do
         if valid(mid) then
             pcall(function()
                 mid:SetVectorParameterValue(uevrUtils.fname_from_string("Color"),
-                    uevrUtils.color_from_rgba(p.brightness, p.brightness, p.brightness, 1.0))
+                    uevrUtils.color_from_rgba(gain, gain, gain, 1.0))
             end)
         end
     end
@@ -343,6 +346,22 @@ local function createDisc(index, rt)
     return comp
 end
 
+-- The lenses glow in the world, so the main view's exposure works on them as on everything else. A finished 0..1 picture is
+-- thousands of times darker than daylight, whatever its brightness is set to. So the capture gives out the raw light of the
+-- world at a fixed exposure, as the scope has done since 3.0.1 (Base/scope.lua, apply_capture_exposure).
+local function setExposure(comp)
+    local world = cfg().worldExposure ~= false
+    setp(comp, "CaptureSource", world and 1 or 8) -- SCS_SceneColorHDRNoAlpha, or SCS_FinalColorHDR: tonemapped, own auto-exposure
+    setpp(comp, "bOverride_AutoExposureMethod", world)
+    if world then setpp(comp, "AutoExposureMethod", 2) end -- AEM_Manual
+    setpp(comp, "bOverride_AutoExposureApplyPhysicalCameraExposure", world)
+    if world then setpp(comp, "AutoExposureApplyPhysicalCameraExposure", false) end
+    -- Exposure bias: pre-tonemap brightness in stops (the disc Color multiplier only scales the
+    -- already-tonemapped image and clips to white).
+    setpp(comp, "bOverride_AutoExposureBias", true)
+    setpp(comp, "AutoExposureBias", world and 0.0 or tonumber(prof().exposureBias) or 0.0)
+end
+
 local function createCapture(rt)
     local c = cfg()
     local p = prof()
@@ -360,7 +379,6 @@ local function createCapture(rt)
     setp(comp, "bUseRayTracingIfEnabled", false)
     setp(comp, "bAlwaysPersistRenderingState", true)
     setp(comp, "bEnableVolumetricCloudsCapture", false)
-    setp(comp, "CaptureSource", 8) -- SCS_FinalColorHDR: tonemapped, carries auto-exposure
 
     setpp(comp, "bOverride_MotionBlurAmount", true)
     setpp(comp, "MotionBlurAmount", 0.0)
@@ -374,10 +392,7 @@ local function createCapture(rt)
     setpp(comp, "LensFlareIntensity", 0.0)
     setpp(comp, "bOverride_VignetteIntensity", true)
     setpp(comp, "VignetteIntensity", 0.0)
-    -- Exposure bias: pre-tonemap brightness in stops (the disc Color multiplier only scales the
-    -- already-tonemapped image and clips to white).
-    setpp(comp, "bOverride_AutoExposureBias", true)
-    setpp(comp, "AutoExposureBias", tonumber(p.exposureBias) or 0.0)
+    setExposure(comp)
 
     local sp = math.max(25.0, math.min(100.0, tonumber(c.screenPercentage) or 50.0))
     if sp < 100.0 then
@@ -431,11 +446,7 @@ local function applyCaptureTransform()
 end
 
 local function applyExposure()
-    local p = prof()
-    if valid(captureComponent) then
-        setpp(captureComponent, "bOverride_AutoExposureBias", true)
-        setpp(captureComponent, "AutoExposureBias", tonumber(p.exposureBias) or 0.0)
-    end
+    if valid(captureComponent) then setExposure(captureComponent) end
 end
 
 local function applyZoom()
@@ -585,6 +596,21 @@ local function updateGating()
         setCaptureMode("far")
     end
 end
+
+-- Frame Warp has to know where the lenses are, or their picture moves at half the frame rate (see tell_lens in Base/scope.lua).
+local function tellLenses()
+    if captureMode ~= "near" or not (valid(captureComponent) and valid(discs[1])) then return end
+    local at, turn = discs[1]:K2_GetComponentLocation(), captureComponent:K2_GetComponentRotation()
+    local pitch, yaw = math.rad(turn.Pitch), math.rad(turn.Yaw)
+    local second = valid(discs[2]) and discs[2]:K2_GetComponentLocation() or at
+    -- The first one's middle, how wide a lens is (cm), where they point, and from the first to the second.
+    uevr.params.vr.set_mod_value("QuadViews_Glass", string.format("%.3f %.3f %.3f %.2f %.5f %.5f %.5f %.3f %.3f %.3f", at.X, at.Y, at.Z,
+        prof().discDiameter * 50.0, math.cos(pitch) * math.cos(yaw), math.cos(pitch) * math.sin(yaw), math.sin(pitch),
+        second.X - at.X, second.Y - at.Y, second.Z - at.Z))
+end
+uevrUtils.registerPostCalculateStereoViewCallback(function()
+    if captureComponent ~= nil and uevrUtils.isLastStereoView() then tellLenses() end
+end)
 
 ---------------------------------------------------------------------------------------------------
 -- Public per-tick entry point. weaponMesh/weaponName are Entry.lua's already-resolved values.
@@ -744,6 +770,13 @@ function M.drawUI()
         if drag3("Right Disc Loc", p.discOffsetRight, 0.05, -20.0, 20.0) then changed = true; applyDiscTransforms() end
         if drag3("Right Disc Rot", p.discRotOffsetRight, 0.5, -180.0, 180.0, "rot") then changed = true; applyDiscTransforms() end
         imgui.tree_pop()
+    end
+    local world = cfg().worldExposure ~= false
+    local wCh, wv = imgui.checkbox("Picture in the world's light##binoc", world)
+    if wCh then cfg().worldExposure = wv; world = wv; changed = true; applyExposure(); applyBrightness() end
+    if world then
+        local gCh, gv = imgui.slider_float("Brightness in the world's light##binoc", p.worldBrightness, 0.0, 10.0)
+        if gCh then p.worldBrightness = gv; changed = true; applyBrightness() end
     end
     local bCh, bv = imgui.slider_float("Brightness##binoc", p.brightness, 0.0, 100.0)
     if bCh then p.brightness = bv; changed = true; applyBrightness() end

@@ -2936,11 +2936,7 @@ local function tell_lens()
         Config.scopeDiameter * 50.0, math.cos(pitch) * math.cos(yaw), math.cos(pitch) * math.sin(yaw), math.sin(pitch)))
 end
 -- Once a frame, with the last eye: the gun is placed there (basic.lua), and what an earlier eye finds is out of date at once.
-local eyes, eyes_before = 0, 0
-uevrUtils.registerPostCalculateStereoViewCallback(function()
-    if uevrUtils.isFirstStereoView() then eyes, eyes_before = 1, eyes else eyes = eyes + 1 end
-    if eyes >= eyes_before then tell_lens() end
-end)
+uevrUtils.registerPostCalculateStereoViewCallback(function() if uevrUtils.isLastStereoView() then tell_lens() end end)
 
 uevr.sdk.callbacks.on_script_reset(function()
     scope_controller:Reset()

@@ -1426,9 +1426,14 @@ end
 
 -- Both eyes see the same headset and hand poses. True during the post stereo callbacks of the first eye since the last engine tick
 -- (not "view_index == 0": with alternating eyes that is only every other frame).
-local stereoViewsSinceTick = 0
+local stereoViewsSinceTick, stereoViewsBefore = 0, 0
 function M.isFirstStereoView()
 	return stereoViewsSinceTick <= 1
+end
+
+-- The frame's last eye (as many as the frame before had): the weapon has its place by then, whatever an earlier eye finds is out of date.
+function M.isLastStereoView()
+	return stereoViewsSinceTick >= stereoViewsBefore
 end
 
 local function executeUEVRCallbacksWithBooleanResult(callbackName, ...)
@@ -1715,7 +1720,7 @@ function M.initUEVR(UEVR, callbackFunc)
 	end)
 
 	uevr.sdk.callbacks.on_pre_engine_tick(function(engine, delta)
-		stereoViewsSinceTick = 0
+		stereoViewsBefore, stereoViewsSinceTick = stereoViewsSinceTick, 0
 		pawn = uevr.api:get_local_pawn(0)
 		guarded("level change", updateCurrentLevel)
 		updateDelay(delta)    -- contains each callback itself
