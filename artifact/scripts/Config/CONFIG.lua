@@ -22,6 +22,8 @@ Config = {
 	hapticFeedback = true,
 	twoHandedAiming = true,
 	twoHandGameLeftGrip = true, -- two-handing: left hand on the game's own measured grip, game fingers (stalker2/game_left_grip.lua)
+	manualBolt = true, -- Three-Line rifle: the left hand works the bolt (stalker2/manual_bolt.lua); needs ptmShellByShell
+	manualBoltCycle = true, -- ... and does so after every shot
 	manualShotgunPump = true, -- pump shotguns: pump by hand after each shot (stalker2/manual_pump.lua)
 	handsMode = 1,  -- 1 = glove hands, 2 = IK arms (scripts/hands.lua, libs/ik.lua + data/ik_parameters.json)
     -- Virtual Stock
@@ -234,6 +236,9 @@ Config = {
     -- Rhino (flickToClose profiles): after the speedloader seats, the reload only completes when
     -- the right hand flicks to the right (closing the cylinder). false = completes on seat (old).
     ptmFlickToClose = true,
+    -- Tube-fed shotguns (WEAPON_PROFILES shellByShell: SPSA): one inserted shell loads one shell; the trigger
+    -- closes the reload early. false = the first shell runs the whole reload (old).
+    ptmShellByShell = true,
     ptmFlickCloseSpeed = 150.0,           -- cm/s sideways speed of the gun tip / top that counts as a flick
 
     -- Physical knife melee (stalker2/knife_melee.lua): a fast swing of the dominant hand
@@ -245,6 +250,13 @@ Config = {
         cooldown = 0.35,    -- seconds between accepted swings
         animRate = 20.0,    -- char + knife mesh GlobalAnimRateScale while a knife melee montage plays
         log      = false,   -- trace swings / montages into log.txt (luakey echo channel)
+    },
+
+    -- Fast weapon swaps (stalker2/swap_speed.lua): the unequip / equip animations after a holster gesture or a VR
+    -- wheel choice play at animRate (1 = the game's own speed, 10 = highest tested).
+    swapSpeed = {
+        enabled  = true,
+        animRate = 6.0,
     },
 
     -- VR selection wheel (stalker2/vr_wheel.lua): replaces the game's weapon wheel with a ring at the hand
