@@ -70,17 +70,18 @@ function M.normal(person, off)
 	end
 end
 
-local function seen(person, me)
-	return person:GetDistanceTo(me) < M.NEAR_CM or person.Mesh:WasRecentlyRendered(M.UNSEEN_S)
+local function seen(person, me, body)
+	return body:WasRecentlyRendered(M.UNSEEN_S) or person:GetDistanceTo(me) < M.NEAR_CM
 end
 
 local function check(person, me, off, all_normal, may_slow)
-	if person.CharacterMovement == nil or person.Mesh == nil then return off end
-	if all_normal or seen(person, me) then
+	local body = person.Mesh
+	if body == nil then return off end
+	if all_normal or seen(person, me, body) then
 		if off then M.normal(person, off) end
 		return nil
 	end
-	if not off and may_slow then return M.slow(person) end
+	if not off and may_slow and person.CharacterMovement ~= nil then return M.slow(person) end
 	return off
 end
 

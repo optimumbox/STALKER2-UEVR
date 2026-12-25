@@ -137,6 +137,16 @@ function M.undo(weapon, state)
 	state:set_rotation_offset(Vector4f.new(1, 0, 0, 0))
 end
 
+-- The same for as long as the gun's place and its grip are the same, and that is nearly always. What it returns is only read.
+local kept, kept_back, kept_offset = {}, nil, nil
+local function kept_offsets(place, grip)
+	local same = kept_back ~= nil
+	for i = 1, 6 do if kept[i] ~= place[i] then same = false; kept[i] = place[i] end end
+	for i = 1, 3 do if kept[6 + i] ~= grip[i] then same = false; kept[6 + i] = grip[i] end end
+	if not same then kept_back, kept_offset = M.offsets(place, grip) end
+	return kept_back, kept_offset
+end
+
 -- Each frame, before UEVR's offsets are written. grip: x right, y up, z back, in cm.
 function M.apply(weapon, state, x, y, z, delta)
 	if is_melee or gun_name == nil then M.undo(weapon, state); return x, y, z end
@@ -154,7 +164,7 @@ function M.apply(weapon, state, x, y, z, delta)
 		now = { turn = { 1, 0, 0, 0 }, offset = grip, grip = grip }
 		return x, y, z
 	end
-	local back, offset = M.offsets(place, grip)
+	local back, offset = kept_offsets(place, grip)
 	state:set_rotation_offset(Vector4f.new(back[1], back[2], back[3], back[4]))
 	touched[address] = not plain or nil
 	now = { turn = back, offset = offset, grip = grip }

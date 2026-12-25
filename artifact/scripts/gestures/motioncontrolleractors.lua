@@ -303,16 +303,15 @@ function MotionControllerActors:GetHandComponent(index)
     return nil
 end
 
+local function locationOf(component) return component:K2_GetComponentLocation() end
+local function rotationOf(component) return component:K2_GetComponentRotation() end
+
 -- Get location by index (0=HMD, 1=Left, 2=Right)
 function MotionControllerActors:GetLocationByIndex(index)
     local component = self:GetHandComponent(index)
     if component then
-        -- The method-existence probe must be inside the pcall too: on a destroyed
-        -- component the __index metamethod itself throws.
-        local success, result = pcall(function()
-            if component.K2_GetComponentLocation == nil then return nil end
-            return component:K2_GetComponentLocation()
-        end)
+        -- Even looking up the method throws on a destroyed component.
+        local success, result = pcall(locationOf, component)
         if success then
             return result
         end
@@ -324,10 +323,7 @@ end
 function MotionControllerActors:GetRotationByIndex(index)
     local component = self:GetHandComponent(index)
     if component then
-        local success, result = pcall(function()
-            if component.K2_GetComponentRotation == nil then return nil end
-            return component:K2_GetComponentRotation()
-        end)
+        local success, result = pcall(rotationOf, component)
         if success then
             return result
         end

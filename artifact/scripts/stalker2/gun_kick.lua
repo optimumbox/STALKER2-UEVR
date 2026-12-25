@@ -21,22 +21,15 @@ local moved = nil        -- where the hand holds it, while it is drawn elsewhere
 
 local function angle(a) return (a + 180) % 360 - 180 end
 
-local function firing(pawn)
-	local ok, state = pcall(function() return pawn.Mesh.AnimScriptInstance.WeaponPushbackData.State end)
-	return ok and state ~= nil and state ~= 0
-end
-
 local function place(weapon, x, y, z, pitch, yaw, roll)
 	weapon:K2_SetWorldLocationAndRotation(uevrUtils.vector(x, y, z), uevrUtils.rotator(pitch, yaw, roll), false, reusable_hit_result, false)
 end
 
--- early stereo callback: the game's view, before the headset is added
-function M.onGameView(pitch)
+-- early stereo callback: the game's view, before the headset is added. firing: the state of the gun's push back, 0 without a shot
+function M.onGameView(pitch, firing)
 	wanted = 0
-	if Config.gunKick == false or Config.recoil then return end
+	if firing == nil or firing == 0 or Config.gunKick == false or Config.recoil then return end
 	pcall(function()
-		local pawn = uevr.api:get_local_pawn(0)
-		if not firing(pawn) then return end
 		wanted = math.max(0, angle(pitch - uevr.api:get_player_controller(0).ControlRotation.Pitch))
 	end)
 end

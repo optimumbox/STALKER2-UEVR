@@ -102,12 +102,13 @@ end
 function M.onWeaponPlaced(weapon, long_gun, firing_hand, off_hand)
 	local now, address = os.clock(), weapon:get_address()
 	if holding and now - input_at > STALE_S then let_go(); owner, mine, foreign = nil, false, false end
-	if not long_gun or firing_hand == nil or off_hand == nil or blocked() or (holding and held_gun ~= address) then
+	local no_grip = not long_gun or firing_hand == nil or off_hand == nil or blocked()
+	if no_grip or (holding and held_gun ~= address) then
 		let_go(); in_reach_at = -1
 	end
 	if holding then return end
 	held_gun = address
-	if not long_gun or firing_hand == nil or off_hand == nil or blocked() then return end
+	if no_grip then return end
 	local firing, off = to(firing_hand:K2_GetComponentLocation()), to(off_hand:K2_GetComponentLocation())
 	local grip = grip_of(weapon, firing)
 	local ahead = long(sub(grip, firing))

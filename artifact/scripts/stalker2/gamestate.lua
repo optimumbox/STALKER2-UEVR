@@ -76,6 +76,9 @@ end
 function GameStateManager:GetWeaponCache(weaponMesh)
     if not weaponMesh then return nil end
     local address = weaponMesh:get_address()
+    -- Several scripts ask within one frame: looked up once in each.
+    local known = self.weaponCache[address]
+    if known and known.frame == GameStateManager._frameSerial then return known end
 
     -- Stalker 2 RECYCLES a single WeaponInHandsMesh component across weapon switches,
     -- swapping only its SkeletalMesh property. The component address is therefore NOT a
@@ -121,6 +124,7 @@ function GameStateManager:GetWeaponCache(weaponMesh)
     -- 3. Dynamically Update Scope (MUST check every time because attachments swap dynamically)
     local current_scope = self:get_scope_mesh(weaponMesh)
     self.weaponCache[address].scope = current_scope
+    self.weaponCache[address].frame = GameStateManager._frameSerial
 
     return self.weaponCache[address]
 end
@@ -640,6 +644,20 @@ function GameStateManager:get_scope_mesh(parent_mesh)
     return self:find_scope_mesh_uncached(parent_mesh)
 end
 
+-- Whether a part's name says "scope", in any case (DLC attachments mix it). Asked for some 17 parts of the gun every frame, and
+-- a name's text never changes: known by the engine's number for it (UEVR builds without key() read the text every time).
+local scope_names = {}
+local function is_scope_name(component)
+    local name = component:get_fname()
+    local key = name.key and name:key()
+    local known = key and scope_names[key]
+    if known == nil then
+        known = string.find(name:to_string():lower(), "scope", 1, true) ~= nil
+        if key then scope_names[key] = known end
+    end
+    return known
+end
+
 function GameStateManager:find_scope_mesh_uncached(parent_mesh)
     if not parent_mesh then return nil end
 
@@ -658,7 +676,7 @@ function GameStateManager:find_scope_mesh_uncached(parent_mesh)
     for _, component in ipairs(child_components) do
         -- Case-insensitive (2026-09-08): DLC attachments use mixed-case component names
         -- ("WeaponAttachmentSM_Wpn_Gp3a_Scope_01...") and were never detected before.
-        if sm_class and component:is_a(sm_class) and string.find(component:get_fname():to_string():lower(), "scope", 1, true) then
+        if sm_class and component:is_a(sm_class) and is_scope_name(component) then
             if component:DoesSocketExist("OpticCutoutSocket") then
                 return component  -- best match, return immediately
             elseif not fallback then
@@ -666,9 +684,10 @@ function GameStateManager:find_scope_mesh_uncached(parent_mesh)
             end
         end
         -- Search one level deeper (grandchildren) — handles scopes on rails/silencers
-        if component and component.AttachChildren then
-            for _, grandchild in ipairs(component.AttachChildren) do
-                if sm_class and grandchild:is_a(sm_class) and string.find(grandchild:get_fname():to_string():lower(), "scope", 1, true) then
+        local grandchildren = component and component.AttachChildren
+        if grandchildren then
+            for _, grandchild in ipairs(grandchildren) do
+                if sm_class and grandchild:is_a(sm_class) and is_scope_name(grandchild) then
                     if grandchild:DoesSocketExist("OpticCutoutSocket") then
                         return grandchild
                     elseif not fallback then
@@ -695,14 +714,15 @@ function GameStateManager:get_all_scope_meshes(parent_mesh)
     end
 
     for _, component in ipairs(child_components) do
-        if sm_class and component:is_a(sm_class) and string.find(component:get_fname():to_string():lower(), "scope", 1, true) then
+        if sm_class and component:is_a(sm_class) and is_scope_name(component) then
             table.insert(scope_meshes, component)
         end
         -- One level of grandchildren too (2026-09-08), mirroring get_scope_mesh so the glass-hide
         -- and material-parameter passes see the same nested (rail-mounted) scopes the PiP attach does.
-        if component and component.AttachChildren then
-            for _, grandchild in ipairs(component.AttachChildren) do
-                if sm_class and grandchild:is_a(sm_class) and string.find(grandchild:get_fname():to_string():lower(), "scope", 1, true) then
+        local grandchildren = component and component.AttachChildren
+        if grandchildren then
+            for _, grandchild in ipairs(grandchildren) do
+                if sm_class and grandchild:is_a(sm_class) and is_scope_name(grandchild) then
                     table.insert(scope_meshes, grandchild)
                 end
             end

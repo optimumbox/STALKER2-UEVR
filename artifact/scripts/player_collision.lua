@@ -5,6 +5,10 @@
 -- ---------------------------------------------------------------------------
 local M = {}
 
+-- UEVR runs this file by itself, and Entry.lua requires it: once a frame is enough.
+if _G.playerCollisionRuns then return M end
+_G.playerCollisionRuns = true
+
 local TARGET_RADIUS = 20.0
 
 uevr.sdk.callbacks.on_pre_engine_tick(function(engine, delta)

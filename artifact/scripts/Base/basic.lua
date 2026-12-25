@@ -506,7 +506,14 @@ uevr.params.sdk.callbacks.on_early_calculate_stereo_view_offset(
 function(device, view_index, world_to_meters, position, rotation, is_double)
 	if earlyViewDone and not Config.recoil then return end
 	earlyViewDone = true
-	gunKick.onGameView(rotation.x)
+	GetGunFiringState()
+	gunKick.onGameView(rotation.x, GunFiringState)
+
+	-- Nearly always: no shot, and the old recoil is off. All that is below comes to this then.
+	if GunFiringState == 0 and not Config.recoil and not UpdatePrefireAimMethod then
+		RotStart, RotDiff = rotation.x, 0
+		return
+	end
 
 	-- Skip ALL recoil logic for throwables. They have no WeaponPushbackData so
 	-- GunFiringState goes stale, and ApplyRecoil() captures the wrong aim method.
@@ -518,7 +525,6 @@ function(device, view_index, world_to_meters, position, rotation, is_double)
 		return
 	end
 
-	GetGunFiringState()
 	if GunFiringState== 0 then
 		RotStart= rotation.x
 	end

@@ -4514,6 +4514,7 @@ local function syncReloadInputLock()
             or (currentState == STATE_IDLE and handInHipZone == true and not wasGripXinput
                 and (tubeFedReloadParked or not activeProfile.reloadStartOnOverlap))
     end
+    if not want and not leftInputLocked then return end
     -- (the end of a two-hand / detector uncurl in Entry.lua may have taken the lock off: checked, not only remembered)
     local ok, locked = pcall(function() return require("libs/hands").isInputLocked(Handed.Left) end)
     if want == leftInputLocked and not (want and ok and not locked) then return end
