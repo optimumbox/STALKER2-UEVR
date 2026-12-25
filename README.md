@@ -16,18 +16,19 @@ Thanks and credits to: Mutar, jbusfield, gwizdek, Holydh and Pande4360, Joeyhodg
 ---
 ## Installing
 
-### Stalker 2 VR Launcher (recommended)
-Download `Stalker2VR_Launcher.exe` from the [latest release](https://github.com/letmein-vr/STALKER2-UEVR/releases/latest) and run it.
+### Quad Views build
+1. Download `Stalker2VR_QuadViews_Launcher.exe` from this fork's [latest release](https://github.com/optimumbox/STALKER2-UEVR/releases/latest).
+2. Turn on your headset, run the launcher and press **Play in VR**.
 
-* Installs the profile and the matching UEVR build, launches the game (Steam) and injects once you are at the main menu.
-* Offers each new release with an **Update** button. Your main options are kept across updates; the previous profile is backed up first.
-* The **Gameplay** tab sets the most used options (Hands / IK arms, full body, seated play, manual reload, throws, scopes, HUD and more) before you start the game.
+Everything is inside that one file: the mod profile and the matching UEVR build. It installs them, starts the game through Steam and loads the mod. An existing profile is backed up first.
 
-### Manual install
-1. Download `Stalker2-Win64-Shipping.zip` and `UEVR.zip` from the [latest release](https://github.com/letmein-vr/STALKER2-UEVR/releases/latest).
-2. Extract `UEVR.zip` and use that UEVR build.
-3. Copy the whole profile into `%APPDATA%\UnrealVRMod\Stalker2-Win64-Shipping`, **including the `plugins` and `data` folders**. When updating, copy the whole profile again.
-4. Start the game, wait at the main menu until shader compilation has finished, then inject.
+In the game's graphics settings choose DLSS or FSR at the quality you like, and turn frame generation off.
+
+* **Quad views** are on: full quality where you look (or in the middle, without eye tracking), Balanced around it. If the game is set below Balanced, the edges follow the game's setting.
+* For more speed, open the UEVR menu and turn on **Quad Views: Frame Warp**. It can show small artifacts.
+* To install by hand, use `Stalker2VR_QuadViews_Manual_Install.zip` and the README inside it.
+
+The mod without quad views, with its own launcher, is at [letmein-vr/STALKER2-UEVR](https://github.com/letmein-vr/STALKER2-UEVR).
 
 ### VR Tutorial
 An in-game tutorial covers the controls and features. Raise your **left controller to your eyes and pull the Left Trigger** to open it at the last page you read; the same gesture (or **B**) closes it. It can also be opened from the UEVR menu: **Stalker 2 VR > VR Tutorial**.
