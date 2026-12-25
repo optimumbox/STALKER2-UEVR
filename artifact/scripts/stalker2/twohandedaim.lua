@@ -47,10 +47,12 @@ local NO_TWO_HANDING = {
     "sk_rpg7",
 }
 
+local states = nil -- stalker2.gamestate, looked up at the first use: asking for it anew costs more than all of the rest here
 local function isTwoHandingDisabledForEquippedWeapon()
     local disabled = false
     pcall(function()
-        local gameState = require("stalker2.gamestate")
+        states = states or require("stalker2.gamestate")
+        local gameState = states
         local mesh = gameState._frameWeapon
         if mesh == nil then return end
         local info = gameState:GetWeaponCache(mesh)
@@ -83,7 +85,8 @@ function TwoHandedAimGesture:EvaluateInternal(context)
     -- No weapon, nothing to two-hand (2026-10-27). The sticky "still gripping" case below kept
     -- two-handing on after a Burer stripped the weapon, so Entry.lua left the off hand targeted on
     -- the stripped mesh while it flew away (IK left arm stretched out after it).
-    if require("stalker2.gamestate")._frameWeapon == nil then
+    states = states or require("stalker2.gamestate")
+    if states._frameWeapon == nil then
         return false
     end
     -- the left hand is reaching for the slide / charging handle (manual reload rack to chamber)

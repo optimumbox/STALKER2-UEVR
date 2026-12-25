@@ -2935,7 +2935,12 @@ local function tell_lens()
     uevr.params.vr.set_mod_value("QuadViews_Glass", string.format("%.3f %.3f %.3f %.2f %.5f %.5f %.5f", at.X, at.Y, at.Z,
         Config.scopeDiameter * 50.0, math.cos(pitch) * math.cos(yaw), math.cos(pitch) * math.sin(yaw), math.sin(pitch)))
 end
-uevrUtils.registerPostCalculateStereoViewCallback(function() tell_lens() end)
+-- Once a frame, with the last eye: the gun is placed there (basic.lua), and what an earlier eye finds is out of date at once.
+local eyes, eyes_before = 0, 0
+uevrUtils.registerPostCalculateStereoViewCallback(function()
+    if uevrUtils.isFirstStereoView() then eyes, eyes_before = 1, eyes else eyes = eyes + 1 end
+    if eyes >= eyes_before then tell_lens() end
+end)
 
 uevr.sdk.callbacks.on_script_reset(function()
     scope_controller:Reset()
