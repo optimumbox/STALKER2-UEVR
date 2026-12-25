@@ -3,6 +3,8 @@
     Manages a collection of gestures in a graph structure
 ]]--
 
+local GestureBase = require("gestures.gesturebase")
+
 local GestureSet = {
     -- Collection of root/top-level gestures
     rootGestures = {},
@@ -44,22 +46,36 @@ function GestureSet:ResetGesture(gesture, visited)
     gesture:Reset()
 end
 
--- Module-level reusable table for visited tracking — avoids 90 GC allocations/sec
-local _visited_cache = {}
-
--- Update all gestures in the graph (depth-first)
-function GestureSet:Update(context)
-    -- Clear the reusable visited table (faster than new allocation, no GC pressure)
-    for k in pairs(_visited_cache) do _visited_cache[k] = nil end
-    local visited = _visited_cache
-    
-    -- Update all root gestures (which will cascade to dependencies)
-    for _, gesture in ipairs(self.rootGestures) do
-        if gesture then
-            gesture:Update(visited, context)
-        end
+-- Appends a gesture after everything it depends on, each only once (the order of GestureBase:Update).
+local function append(gesture, visited, order)
+    if visited[gesture.id] then return end
+    visited[gesture.id] = true
+    for _, dep in ipairs(gesture.dependencies) do
+        if dep then append(dep, visited, order) end
     end
-    
+    order[#order + 1] = gesture
+end
+
+-- Update all gestures in the graph (depth-first). The walk through the graph is done once and its order kept:
+-- walking it every frame visited shared dependencies again and again, only to find them done already.
+function GestureSet:Update(context)
+    local roots, version = self.rootGestures, GestureBase.GraphVersion()
+    if self._order == nil or self._orderRoots ~= roots or self._orderCount ~= #roots or self._orderVersion ~= version then
+        local order, visited = {}, {}
+        for _, gesture in ipairs(roots) do
+            if gesture then append(gesture, visited, order) end
+        end
+        self._order, self._orderRoots, self._orderCount, self._orderVersion = order, roots, #roots, version
+    end
+
+    local order = self._order
+    for i = 1, #order do
+        local gesture = order[i]
+        gesture:Evaluate(context)
+        local execute = gesture.executionCallBack
+        if execute then execute(gesture, context) end
+    end
+
     return self
 end
 

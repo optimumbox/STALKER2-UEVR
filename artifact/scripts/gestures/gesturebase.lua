@@ -4,6 +4,9 @@
 ]]--
 local global_id_sequence = 0
 
+-- Goes up whenever any gesture gains a dependency, so that GestureSet knows its running order is out of date.
+local graph_version = 0
+
 GestureBase = {
     -- Unique identifier for the gesture
     id = nil,
@@ -105,9 +108,14 @@ end
 
 function GestureBase:AddDependency(dependency)
     table.insert(self.dependencies, dependency)
+    graph_version = graph_version + 1
     return self -- Allow method chaining
 end
 
+
+function GestureBase.GraphVersion()
+    return graph_version
+end
 
 -- Create a new instance of the gesture
 function GestureBase:new(config)
