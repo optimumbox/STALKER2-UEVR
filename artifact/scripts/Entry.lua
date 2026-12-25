@@ -33,6 +33,7 @@ require("stalker2.crosshair") -- hides the game's crosshair
 require("stalker2.steady_sun") -- sun shadows do not flicker back and forth
 require("stalker2.flat_hair") -- people's hair as flat cards: about 0.9 ms a frame when anyone is in view
 require("stalker2.unseen_people") -- people nobody can see update less often; anyone in view keeps every frame
+require("stalker2.loading_limits") -- the world loads in smaller bites while walking: fewer late frames
 require("stalker2.sight_line") -- shots land where the sights point
 require("stalker2.muzzle_flash_fix") -- keeps the muzzle flash on the barrel (the game offsets it per shot)
 local gestureKeys = require("stalker2.gesturekeys") -- analog quiet window while a gesture key is delivered
@@ -3028,6 +3029,8 @@ uevr.lua.add_script_panel("Stalker 2 VR", function()
     if hairChanged then Config.flatHair = newHair; changed = true end
     local unseenChanged, newUnseen = imgui.checkbox("Unseen People Update Less Often", Config.easyUnseenPeople)
     if unseenChanged then Config.easyUnseenPeople = newUnseen; changed = true end
+    local bitesChanged, newBites = imgui.checkbox("Load The World In Small Bites (fewer stutters while travelling)", Config.smallLoadingBites)
+    if bitesChanged then Config.smallLoadingBites = newBites; changed = true end
     local sightsChanged, newSights = imgui.checkbox("Shots Land Where the Sights Point", Config.shotsFollowSights)
     if sightsChanged then Config.shotsFollowSights = newSights; changed = true end
     local kickChanged, newKick = imgui.checkbox("Gun Kick (moves only the gun)", Config.gunKick)

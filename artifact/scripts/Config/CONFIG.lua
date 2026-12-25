@@ -21,6 +21,7 @@ Config = {
 	steadySun = true, -- sun shadows do not flicker back and forth (stalker2/steady_sun.lua)
 	flatHair = true, -- people's hair as flat cards, not single strands (stalker2/flat_hair.lua)
 	easyUnseenPeople = true, -- people nobody can see update less often (stalker2/unseen_people.lua)
+	smallLoadingBites = true, -- the world loads in smaller bites while walking (stalker2/loading_limits.lua)
 	shotsFollowSights = true, -- shots land where the sights point, with the aimed scatter and no aim assist (stalker2/sight_line.lua)
 	gunKick = true, -- the gun alone kicks with each shot (stalker2/gun_kick.lua); not used while recoil is on
 	hapticFeedback = true,
