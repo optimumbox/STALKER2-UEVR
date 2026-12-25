@@ -2933,9 +2933,10 @@ local function tell_lens()
     lensSocket = lensSocket or uevrUtils.fname_from_string("OpticCutoutSocket")
     local at, turn = mesh:GetSocketLocation(lensSocket), mesh:GetSocketRotation(lensSocket)
     local pitch, yaw = math.rad(turn.Pitch or turn.x), math.rad(turn.Yaw or turn.y)
-    -- Its middle, how wide the glass is (cm) and where the scope points.
+    -- Its middle, how wide the glass is (cm) and where the scope points. A little wider than the disc: some glasses are,
+    -- and their outermost ring moved at half the rate. The tube beside it is told apart by its distance.
     uevr.params.vr.set_mod_value("QuadViews_Glass", string.format("%.3f %.3f %.3f %.2f %.5f %.5f %.5f", at.X, at.Y, at.Z,
-        Config.scopeDiameter * 50.0, math.cos(pitch) * math.cos(yaw), math.cos(pitch) * math.sin(yaw), math.sin(pitch)))
+        Config.scopeDiameter * 54.0, math.cos(pitch) * math.cos(yaw), math.cos(pitch) * math.sin(yaw), math.sin(pitch)))
 end
 -- Once a frame, with the last eye: the gun is placed there (basic.lua), and what an earlier eye finds is out of date at once.
 uevrUtils.registerPostCalculateStereoViewCallback(function() if uevrUtils.isLastStereoView() then tell_lens() end end)
