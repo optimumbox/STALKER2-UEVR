@@ -12,13 +12,15 @@ local M = {}
 M.EVERY_S = 1      -- the game may set them again
 M.SETTLE_S = 10    -- after appearing somewhere
 M.JUMP_CM = 10000  -- further than this between two looks is no walk
-M.LIMITS = {  -- milliseconds a frame
+M.LIMITS = {  -- a frame; milliseconds where nothing else is said
 	["s.AsyncLoadingTimeLimit"] = 1,
 	["s.LevelStreamingActorsUpdateTimeLimit"] = 1,
 	["s.UnregisterComponentsTimeLimit"] = 1,
 	["gsc.GC.SoftCeilingMaxPurgeMsPerFrame"] = 3, -- the game's own limit per second (180 ms) is still reached
 	["mg.MaxClothActorCreationRequests"] = 1,     -- pieces of clothing a frame that start to move with the wind
+	["r.VT.MaxReleasedPerFrame"] = 1,             -- streamed ground textures no longer needed. Each one searches all pages: all at once took up to 10 ms
 }
+local NO_LIMIT_AT_ZERO = { ["r.VT.MaxReleasedPerFrame"] = true }
 
 local usual = {} -- name -> the game's own value
 local next_look = 0
@@ -41,7 +43,7 @@ function M.apply()
 	for name, limit in pairs(M.LIMITS) do
 		local v = setting(name)
 		local is = v and v:get_float()
-		if is and is > limit then
+		if is and (is > limit or (is == 0 and NO_LIMIT_AT_ZERO[name])) then
 			usual[name] = is
 			v:set_float(limit)
 		end
