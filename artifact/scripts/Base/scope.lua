@@ -1489,8 +1489,9 @@ end
 
 -- Roll of the scope camera around its view axis: the cylinder's UV layout needs 90, the scope glass's 90 less
 -- (picture on the glass came out turned 90 degrees, 2026-10-17); Config.pipGlassCaptureRoll trims it per setup.
+-- Goes by what carries the picture now, not by the setting: a scope whose glass cannot falls back to the cylinder.
 function ScopeController:capture_roll()
-    if Config.pipOnGlass ~= false then return tonumber(Config.pipGlassCaptureRoll) or 0.0 end
+    if Config.pipOnGlass ~= false and self.on_glass ~= false then return tonumber(Config.pipGlassCaptureRoll) or 0.0 end
     return 90.0
 end
 
@@ -2036,6 +2037,7 @@ function ScopeController:update_scope_state(pawn, weapon_mesh)
     -- picture on the scope glass: drives the glass and hides the cylinder (one visibility write per frame, no toggling)
     local okGlass, glassShown = pcall(function() return self:update_glass_picture(current_scope_state) end)
     glassShown = okGlass and glassShown == true
+    self.on_glass = glassShown
     self.picture_shown = current_scope_state == true and utils.validate_object(self.scene_capture_component) and true or false
     if self.scope_plane_component ~= nil then
         local cylinderShown = current_scope_state and not glassShown
@@ -2043,7 +2045,7 @@ function ScopeController:update_scope_state(pawn, weapon_mesh)
     end
     if self.scene_capture_component ~= nil then
         self:set_shown_cached("scc", self.scene_capture_component, current_scope_state)
-        -- the capture roll follows the picture-on-glass setting (panel changes apply live)
+        -- the capture roll follows what carries the picture (panel changes apply live)
         local roll = self:capture_roll()
         if self.capture_roll_applied ~= nil and self.capture_roll_applied ~= roll then
             self.capture_roll_applied = roll
