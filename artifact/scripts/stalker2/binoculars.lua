@@ -31,6 +31,7 @@
 local utils = require("common.utils")
 local uevrUtils = require("libs/uevr_utils")
 local controllers = require("libs/controllers")
+local scopeHaze = require("stalker2.scope_haze")
 require("Config.CONFIG")
 
 local M = {}
@@ -609,7 +610,7 @@ local function tellLenses()
         second.X - at.X, second.Y - at.Y, second.Z - at.Z))
 end
 uevrUtils.registerPostCalculateStereoViewCallback(function()
-    if captureComponent ~= nil and uevrUtils.isLastStereoView() then tellLenses() end
+    if captureComponent ~= nil and uevrUtils.isLastStereoView() then tellLenses() scopeHaze.keep() end
 end)
 
 ---------------------------------------------------------------------------------------------------

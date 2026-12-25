@@ -97,6 +97,7 @@ Config = {
 	scopeBrightnessAmplifier = 1.0,
 	scopeExposureBias = 0.0,          -- scope picture exposure in stops (world exposure: picture gain; else the capture's AutoExposureBias); per-scope via scopeProfiles.scopeExposureBias
 	scopeBrightnessMigratedToneMapped = false, -- one-shot: reset per-scope brightness after the capture-source change (see migration at end of file)
+	scopeHaze = 0.45,                 -- the sky's share in the fog seen through scopes and binoculars; 1 = the milky veil of old (stalker2/scope_haze.lua)
 	scopeWorldExposure = true,        -- scope picture in the world's light units (raw scene light, fixed exposure): the main exposure treats it like the world, brightness ~1 everywhere
 	scopeBrightnessMigratedWorldExposure = false, -- one-shot: reset per-scope brightness/bias tuned for the old tonemapped picture (migration at end of file)
 	redDotBrightness = 150.0,

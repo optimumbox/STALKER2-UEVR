@@ -4,6 +4,7 @@ local utils = require("common.utils")
 local GameState = require("stalker2.gamestate")
 local controllers = require("libs/controllers")  -- cached at module level (was inside hot function)
 local uevrUtils = require("libs/uevr_utils")
+local scopeHaze = require("stalker2.scope_haze")
 local api = uevr.api
 
 -- Record the moment this script was loaded (or reloaded after inject).
@@ -2039,6 +2040,7 @@ function ScopeController:update_scope_state(pawn, weapon_mesh)
     glassShown = okGlass and glassShown == true
     self.on_glass = glassShown
     self.picture_shown = current_scope_state == true and utils.validate_object(self.scene_capture_component) and true or false
+    if self.picture_shown then scopeHaze.keep() end
     if self.scope_plane_component ~= nil then
         local cylinderShown = current_scope_state and not glassShown
         self:set_shown_cached("cylinder", self.scope_plane_component, cylinderShown)
