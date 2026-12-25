@@ -17,7 +17,7 @@
 --     face physically fills the view and lowering them shrinks it to a window. Never head-locked.
 --   * Zoom = discrete capture-FOV steps (profile.zoomFOVs), R3 (right stick click) cycles
 --     1 -> 2 -> 3 -> 1 while held, one short haptic per step.
---   * Gating: capture runs (bCaptureEveryFrame) while a lens is within sleepDistance of the HMD and
+--   * Gating: capture runs (bCaptureOnMovement) while a lens is within sleepDistance of the HMD and
 --     stops beyond it (discs just hold the last frame). Manual CaptureScene() from Lua is a no-op
 --     on this build.
 --
@@ -559,7 +559,7 @@ local function lensDistanceToHMD()
     return best
 end
 
--- Capture policy: bCaptureEveryFrame while the lenses are within sleepDistance of the HMD, off
+-- Capture policy: bCaptureOnMovement while the lenses are within sleepDistance of the HMD, off
 -- beyond it (the discs then just hold the last frame). Manual CaptureScene() calls from Lua were
 -- tried for a reduced-rate mid band and produced nothing on this build, so the only reliable
 -- lever is the flag.
@@ -567,7 +567,8 @@ local function setCaptureMode(mode)
     if mode == captureMode then return end
     captureMode = mode
     if not valid(captureComponent) then return end
-    setp(captureComponent, "bCaptureEveryFrame", mode ~= "far")
+    -- "Every frame" is ten times a second in this game (2026-12-25); on movement is every frame, held as they are.
+    setp(captureComponent, "bCaptureOnMovement", mode ~= "far")
 end
 
 local function updateGating()

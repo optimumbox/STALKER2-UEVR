@@ -846,7 +846,7 @@ function ScopeController:spawn_scene_capture_component(world, owner, pos, fov, r
     self.scene_capture_component = comp
     self.scc_capture_state = nil  -- let update_scope_state apply the correct capture flags
     self.scc_inactive_frames = 0  -- a new camera starts its own idle count (the old one ran on while none existed)
-    setp(comp, "bCaptureEveryFrame", true)
+    setp(comp, "bCaptureOnMovement", true) -- every frame, see update_scope_state
     scc_log("created")
     diag("[Scope-Diag] spawn_scene_capture_component: EXIT")
 end
@@ -1999,7 +1999,9 @@ function ScopeController:update_scope_state(pawn, weapon_mesh)
                 pcall(function()
                     -- Property names carry the 'b' prefix (the unprefixed spelling used here until
                     -- 2026-09-23 was a silent no-op inside pcall).
-                    self.scene_capture_component.bCaptureEveryFrame = true
+                    -- Not "every frame" (2026-12-25): the game wakes this component ten times a second whatever its
+                    -- interval says, and the world in the lens was a slide show. It moves with the gun every frame.
+                    self.scene_capture_component.bCaptureEveryFrame = false
                     self.scene_capture_component.bCaptureOnMovement  = true
                 end)
             end
@@ -2034,6 +2036,7 @@ function ScopeController:update_scope_state(pawn, weapon_mesh)
     -- picture on the scope glass: drives the glass and hides the cylinder (one visibility write per frame, no toggling)
     local okGlass, glassShown = pcall(function() return self:update_glass_picture(current_scope_state) end)
     glassShown = okGlass and glassShown == true
+    self.picture_shown = current_scope_state == true and utils.validate_object(self.scene_capture_component) and true or false
     if self.scope_plane_component ~= nil then
         local cylinderShown = current_scope_state and not glassShown
         self:set_shown_cached("cylinder", self.scope_plane_component, cylinderShown)
@@ -2916,6 +2919,23 @@ uevr.sdk.callbacks.on_pre_engine_tick(
 --  gate is now the UObject pool check for a pre-existing SceneCaptureComponent2D.)
 
 
+
+-- Frame Warp makes one eye's view out of pictures drawn before, and for the gun it likes that eye's own last one: the
+-- picture on the lens then moved at half the frame rate. It is told where the lens is, once the gun is placed.
+local lensSocket = nil
+local function tell_lens()
+    local self = scope_controller
+    if not self.picture_shown then return end
+    local mesh = self.scope_mesh
+    if not (mesh and UEVR_UObjectHook.exists(mesh)) then return end
+    lensSocket = lensSocket or uevrUtils.fname_from_string("OpticCutoutSocket")
+    local at, turn = mesh:GetSocketLocation(lensSocket), mesh:GetSocketRotation(lensSocket)
+    local pitch, yaw = math.rad(turn.Pitch or turn.x), math.rad(turn.Yaw or turn.y)
+    -- Its middle, how wide the glass is (cm) and where the scope points.
+    uevr.params.vr.set_mod_value("QuadViews_Glass", string.format("%.3f %.3f %.3f %.2f %.5f %.5f %.5f", at.X, at.Y, at.Z,
+        Config.scopeDiameter * 50.0, math.cos(pitch) * math.cos(yaw), math.cos(pitch) * math.sin(yaw), math.sin(pitch)))
+end
+uevrUtils.registerPostCalculateStereoViewCallback(function() tell_lens() end)
 
 uevr.sdk.callbacks.on_script_reset(function()
     scope_controller:Reset()

@@ -33,6 +33,7 @@ require("stalker2.crosshair") -- hides the game's crosshair
 require("stalker2.steady_sun") -- sun shadows do not flicker back and forth
 require("stalker2.flat_hair") -- people's hair as flat cards: about 0.9 ms a frame when anyone is in view
 require("stalker2.unseen_people") -- people nobody can see update less often; anyone in view keeps every frame
+require("stalker2.true_depth") -- the game's own arms, tablet and food where they really are, or the frame warp doubles them
 require("stalker2.loading_limits") -- the world loads in smaller bites while walking: fewer late frames
 require("stalker2.sight_line") -- shots land where the sights point
 require("stalker2.muzzle_flash_fix") -- keeps the muzzle flash on the barrel (the game offsets it per shot)
