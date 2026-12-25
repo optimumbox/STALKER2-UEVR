@@ -72,6 +72,8 @@ local function isTwoHandingDisabledForEquippedWeapon()
     return disabled
 end
 
+TwoHandedAimGesture.isDisabledForWeapon = isTwoHandingDisabledForEquippedWeapon
+
 function TwoHandedAimGesture:EvaluateInternal(context)
     -- Nothing to decide unless the left grip is held - keeps the weapon lookup below off the
     -- idle path entirely.

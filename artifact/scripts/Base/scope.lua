@@ -1260,6 +1260,12 @@ function ScopeController:place_colim_dot()
     local zl = cv_len(zv)
     if zl < 1.0 then return end
     local z = cv_new(zv.X / zl, zv.Y / zl, zv.Z / zl)
+    -- for the shots (stalker2/sight_line.lua): this line in the gun's own space
+    if weapon_mesh ~= nil and (_G.colimSightLine == nil or _G.colimSightLine.address ~= addr or _G.colimSightLine.sight ~= mesh:get_address()) then
+        local T = weapon_mesh:K2_GetComponentToWorld()
+        local a1, a2 = km:InverseTransformLocation(T, uevrUtils.vector(o.X, o.Y, o.Z)), km:InverseTransformDirection(T, uevrUtils.vector(z.X, z.Y, z.Z))
+        _G.colimSightLine = { address = addr, sight = mesh:get_address(), at = cv_new(a1.X, a1.Y, a1.Z), along = cv_new(a2.X, a2.Y, a2.Z) }
+    end
 
     -- the eye that looks through the tube: the one nearer the sight line, if near enough
     local offL = colim_eye_offset(eyeL, o, z)

@@ -16,18 +16,19 @@ Thanks and credits to: Mutar, jbusfield, gwizdek, Holydh and Pande4360, Joeyhodg
 ---
 ## Installing
 
-### Stalker 2 VR Launcher (recommended)
-Download `Stalker2VR_Launcher.exe` from the [latest release](https://github.com/letmein-vr/STALKER2-UEVR/releases/latest) and run it.
+### Quad Views build
+1. Download `Stalker2VR_QuadViews_Launcher.exe` from this fork's [latest release](https://github.com/optimumbox/STALKER2-UEVR/releases/latest).
+2. Turn on your headset, run the launcher and press **Play in VR**.
 
-* Installs the profile and the matching UEVR build, launches the game (Steam) and injects once you are at the main menu.
-* Offers each new release with an **Update** button. Your main options are kept across updates; the previous profile is backed up first.
-* The **Gameplay** tab sets the most used options (Hands / IK arms, full body, seated play, manual reload, throws, scopes, HUD and more) before you start the game.
+Everything is inside that one file: the mod profile and the matching UEVR build. It installs them, starts the game through Steam and loads the mod. An existing profile is backed up first.
 
-### Manual install
-1. Download `Stalker2-Win64-Shipping.zip` and `UEVR.zip` from the [latest release](https://github.com/letmein-vr/STALKER2-UEVR/releases/latest).
-2. Extract `UEVR.zip` and use that UEVR build.
-3. Copy the whole profile into `%APPDATA%\UnrealVRMod\Stalker2-Win64-Shipping`, **including the `plugins` and `data` folders**. When updating, copy the whole profile again.
-4. Start the game, wait at the main menu until shader compilation has finished, then inject.
+In the game's graphics settings choose DLSS or FSR at the quality you like, and turn frame generation off.
+
+* **Quad views** are on: full quality where you look (or in the middle, without eye tracking), Balanced around it. If the game is set below Balanced, the edges follow the game's setting.
+* For more speed, open the UEVR menu and turn on **Quad Views: Frame Warp**. It can show small artifacts.
+* To install by hand, use `Stalker2VR_QuadViews_Manual_Install.zip` and the README inside it.
+
+The mod without quad views, with its own launcher, is at [letmein-vr/STALKER2-UEVR](https://github.com/letmein-vr/STALKER2-UEVR).
 
 ### VR Tutorial
 An in-game tutorial covers the controls and features. Raise your **left controller to your eyes and pull the Left Trigger** to open it at the last page you read; the same gesture (or **B**) closes it. It can also be opened from the UEVR menu: **Stalker 2 VR > VR Tutorial**.
@@ -75,11 +76,15 @@ Perform actions by physically reaching to different parts of your body and squee
 * **Options:** Stalker 2 VR Config > **VR Selection Wheel** (on by default): open at the left or right hand, wheel size, hand movement for each ring, circle colour and opacity. Untick it for the game's own flat wheel. Needs the UEVR build from the release.
 
 ### Weapon Handling & Combat
-* **Aim Down the Barrel:** Shots travel down the weapon's barrel, not from your head (`stalker2_uevr.dll`). The plugin finds the game's aim function by itself, so it should keep working after game patches.
+* **Aim Down the Barrel:** Shots leave the weapon's barrel, not your head, and land where the iron sights point at any distance (`stalker2_uevr.dll`). They have the weapon's aimed spread without holding the aim button, and the game's gamepad aim assist does not bend them. Switch: **Shots Land Where the Sights Point** in the options menu. The plugin finds the game's aim function by itself, so it should keep working after game patches.
+* **No Crosshair:** The game's crosshair is hidden; the guns have their own sights. Switch: **Hide the Crosshair** in the options menu.
 * **Two-Handed Aiming:** Hold the **Left Grip** on the weapon barrel or handle to align shots. Your left hand sits where the game itself holds each weapon (the same spot, angle and finger pose), follows the gun's animations, and moves with foregrips and underbarrel attachments - in both Hands and IK modes. Ships pre-measured for most weapons; a new weapon / attachment combination is measured the first time you hold it still for about 2 seconds. Option: Debug Dev Config > Left Hand Pose Cache > **Use the game's own left grip** (on).
 * **Physical Knife Melee:** Swing right controller with knife equipped to melee.
 * **Physical Throwing:** Physically throw grenades and bolts by equipping one, holding down **Right Trigger** or **Right Grip** and releasing when you throw. Overarm and underarm both work; the item leaves your hand, follows your throw and bounces off walls and the ground. Grab a grenade from your chest and throw it in one motion; back-to-back throws are queued while the next grenade is equipped. Options under Debug Dev Config > Physical Throws (including an optional aim assist, off by default). Enabled by default; can be toggled off in the options menu.
 * **Physical Recoil (default off):** Firing kicks the VR camera upwards.
+* **Gun Kick (default on):** Firing kicks the gun in your hand, and the view stays still. Shots go where they always went.
+* **Off-Hand Grab:** Put your left hand at a long gun's fore grip and hold **Left Trigger**: your hand stays on the gun until you let go. It never moves or turns the gun; only your right hand aims. A pull that starts away from the gun still opens the weapon wheel. Switch and reach are in the options menu.
+* **Weapon Alignment:** Move, turn and raise the gun so that it matches a rifle stock. In the options menu open **Weapon Alignment** and tick **Adjust with the controllers**. Hold **Left Trigger** and the gun stays still in the air while you shoulder your stock; let go to keep it there. Or use the sticks: left for height and turn, right for muzzle up / down and sideways, right **A** + left for forward / back and lean. Right **B** ends it. Applies to all guns, or to the one in your hand. Shots follow the barrel.
 * **Muzzle Flashes:** Line up with the barrel.
 * **Interactive ADS:** Bring your weapon up to your HMD and the aim should automatically enter ADS mode. Lowering your weapon will revert. Beware this is experimental! Disabled by default.
 
@@ -98,6 +103,7 @@ Enabled by default. Turn **Manual Reload** off in the options menu to use the ga
 * **Rhino Revolver:** Insert the speedloader, then flick your right hand to close the cylinder.
 
 ### Items & Binoculars
+* **Use Things by Hand:** Bring either hand near something you can use (a body, a crate, a door, a switch, an item) and the game's own prompt appears for it, wherever you look. Squeeze that hand's **Grip**, or press **X**. With no hand near anything, looking at things works as before; this and the reach are in the options menu. Loose items under the left hand keep the pickup below on **Left Grip**; **X** or **Right Grip** puts them in your inventory at once.
 * **Physical Item Pickup:** Put your left hand on an item in the world and hold **Left Grip** to pick it up; let go to drop it. Dropped items fall and bounce with the speed of your hand, so you can also toss them. Release it over your left shoulder to put it in your inventory (can be turned off in Gestures Toggles).
 * **Binoculars:** Both lenses show a magnified view; raise them to your eyes to look through. Click the **Right Thumbstick** to cycle zoom. Your right hand holds them where the game does, with the game's own finger pose.
 
