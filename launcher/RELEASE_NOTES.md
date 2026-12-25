@@ -12,6 +12,7 @@ STALKER 2 in VR with eye-tracked quad views, built on [letmein-vr's STALKER 2 VR
 - **Use things by hand.** Put a hand near something and press the grip or X.
 - **Gun alignment** for real rifle stocks, left trigger holds the off-hand grip, and shots follow the sights.
 - No camera shake from sprinting and recoil, no idle gun sway, and a flashlight that switches with one squeeze.
+- Fewer stutters while walking: the game no longer throws away and remakes its upload memory, and people out of view update less often. Everyone you can see keeps full animation.
 - Hands are in the right place when no weapon is out.
 - Optional: **Quad Views: Frame Warp** in the UEVR menu, for more speed. It can show small artifacts.
 
@@ -22,4 +23,4 @@ STALKER 2 in VR with eye-tracked quad views, built on [letmein-vr's STALKER 2 VR
 - Steam version of the game, Windows 10 or 11.
 - The launcher is not signed, so Windows may warn about it, and an antivirus program may object because it loads the mod into the game.
 
-Credits: letmein-vr and contributors for the mod, praydog for UEVR.
+Credits: letmein-vr and contributors for the mod, praydog for UEVR, and LTSharpe, whose Oblivion Remastered Performance Fix showed the upload memory fault.

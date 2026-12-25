@@ -35,3 +35,5 @@ UEVRBackend.dll from "uevr".
 CREDITS
 letmein-vr and contributors: the STALKER 2 VR mod this is built on.
 praydog: UEVR.
+LTSharpe: the Oblivion Remastered Performance Fix, which showed the upload
+memory fault fixed here.
