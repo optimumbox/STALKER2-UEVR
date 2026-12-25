@@ -20,6 +20,32 @@ function LocationGestureBase:new(config)
     return instance
 end
 
+-- Where a hand is as seen from the head: turned with the head's yaw only. Also kept as plain numbers for the zones.
+local function placeFromHead(self, hand, hmd)
+    local h, c = hand.location, hmd.location
+    local angle = -hmd.rotation.y / 180 * math.pi
+    local cos, sin = math.cos(angle), math.sin(angle)
+    local dx, dy = h.x - c.x, h.y - c.y
+    local x, y, z = dx * cos - dy * sin, dx * sin + dy * cos, h.z - c.z
+    self.px, self.py, self.pz = x, y, z
+    local at = self.location
+    at.x, at.y, at.z = x, y, z
+end
+
+-- Where one hand is as seen from the other one, turned with it (what Quat_RotateVector gives with the inverse of
+-- Conv_RotatorToQuaternion, without three calls into the game).
+local function placeFromHand(self, hand, other)
+    local h, c, r = hand.location, other.location, other.rotation
+    local dx, dy, dz = h.x - c.x, h.y - c.y, h.z - c.z
+    local pitch, yaw, roll = math.rad(r.x), math.rad(r.y), math.rad(r.z)
+    local sp, cp, sy, cy, sr, cr = math.sin(pitch), math.cos(pitch), math.sin(yaw), math.cos(yaw), math.sin(roll), math.cos(roll)
+    local x = dx * (cp * cy) + dy * (cp * sy) + dz * sp
+    local y = dx * (sr * sp * cy - cr * sy) + dy * (sr * sp * sy + cr * cy) - dz * (sr * cp)
+    local z = -dx * (cr * sp * cy + sr * sy) + dy * (cy * sr - cr * sp * sy) + dz * (cr * cp)
+    self.px, self.py, self.pz = x, y, z
+    self.weaponLocation = Vector3f.new(x, y, z)
+end
+
 -- Left Hand Location Gesture
 local LeftHandLocationGesture = LocationGestureBase:new({
     name = "Left Hand Location",
@@ -44,14 +70,7 @@ function LeftHandLocationGesture:EvaluateInternal(context)
         return false
     end
 
-    -- Calculate HMD-relative position
-    local rotDiff = self.hmd.rotation.y
-    local dx = self.leftHand.location.x - self.hmd.location.x
-    local dy = self.leftHand.location.y - self.hmd.location.y
-    
-    self.location.x = dx * math.cos(-rotDiff/180*math.pi) - dy * math.sin(-rotDiff/180*math.pi)
-    self.location.y = dx * math.sin(-rotDiff/180*math.pi) + dy * math.cos(-rotDiff/180*math.pi)
-    self.location.z = self.leftHand.location.z - self.hmd.location.z
+    placeFromHead(self, self.leftHand, self.hmd)
     
     return true
 end
@@ -79,14 +98,7 @@ function RightHandLocationGesture:EvaluateInternal(context)
         return false
     end
 
-    -- Calculate HMD-relative position
-    local rotDiff = self.hmd.rotation.y
-    local dx = self.rightHand.location.x - self.hmd.location.x
-    local dy = self.rightHand.location.y - self.hmd.location.y
-    
-    self.location.x = dx * math.cos(-rotDiff/180*math.pi) - dy * math.sin(-rotDiff/180*math.pi)
-    self.location.y = dx * math.sin(-rotDiff/180*math.pi) + dy * math.cos(-rotDiff/180*math.pi)
-    self.location.z = self.rightHand.location.z - self.hmd.location.z
+    placeFromHead(self, self.rightHand, self.hmd)
     
     return true
 end
@@ -116,10 +128,7 @@ function LeftHandRelativeToRightLocationGesture:EvaluateInternal(context)
         return false
     end
 
-    local right_hand_rotation_q = self.kismet_math_library:Conv_RotatorToQuaternion(self.rightHand.rotation)
-    local right_hand_rotation_inv_q = self.kismet_math_library:Quat_Inversed(right_hand_rotation_q)
-    local location_diff = self.leftHand.location - self.rightHand.location
-    self.weaponLocation = self.kismet_math_library:Quat_RotateVector(right_hand_rotation_inv_q, location_diff)
+    placeFromHand(self, self.leftHand, self.rightHand)
     return true
 end
 
@@ -147,10 +156,7 @@ function RightHandRelativeToLeftLocationGesture:EvaluateInternal(context)
         return false
     end
 
-    local left_hand_rotation_q = self.kismet_math_library:Conv_RotatorToQuaternion(self.leftHand.rotation)
-    local left_hand_rotation_inv_q = self.kismet_math_library:Quat_Inversed(left_hand_rotation_q)
-    local location_diff = self.rightHand.location - self.leftHand.location
-    self.weaponLocation = self.kismet_math_library:Quat_RotateVector(left_hand_rotation_inv_q, location_diff)    
+    placeFromHand(self, self.rightHand, self.leftHand)
     return true
 end
 

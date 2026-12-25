@@ -1413,6 +1413,24 @@ local function executeUEVRCallbacks(callbackName, ...)
 	end
 end
 
+-- For the callbacks that run every frame or every eye, whose results nobody reads.
+local function runUEVRCallbacks(callbackName, ...)
+	local list = uevrCallbacks[callbackName]
+	if list == nil then return end
+	local call = pcall
+	for i = 1, #list do
+		local ok, err = call(list[i].func, ...)
+		if not ok then reportError("callback '" .. tostring(callbackName) .. "'", err) end
+	end
+end
+
+-- Both eyes see the same headset and hand poses. True during the post stereo callbacks of the first eye since the last engine tick
+-- (not "view_index == 0": with alternating eyes that is only every other frame).
+local stereoViewsSinceTick = 0
+function M.isFirstStereoView()
+	return stereoViewsSinceTick <= 1
+end
+
 local function executeUEVRCallbacksWithBooleanResult(callbackName, ...)
 	local result = nil
 	local list = uevrCallbacks[callbackName]
@@ -1668,15 +1686,15 @@ function M.initUEVR(UEVR, callbackFunc)
 	end
 
 	uevr.sdk.callbacks.on_xinput_get_state(function(retval, user_index, state)
-		executeUEVRCallbacks("onPreInputGetState", retval, user_index, state)
+		runUEVRCallbacks("onPreInputGetState", retval, user_index, state)
 
 		if on_xinput_get_state ~= nil then
 			guarded("on_xinput_get_state", on_xinput_get_state, retval, user_index, state)
 		end
 
-		executeUEVRCallbacks("onInputGetState", retval, user_index, state)
+		runUEVRCallbacks("onInputGetState", retval, user_index, state)
 
-		executeUEVRCallbacks("onPostInputGetState", retval, user_index, state)
+		runUEVRCallbacks("onPostInputGetState", retval, user_index, state)
 	end)
 
 	uevr.sdk.callbacks.on_pre_calculate_stereo_view_offset(function(device, view_index, world_to_meters, position, rotation, is_double)
@@ -1684,18 +1702,20 @@ function M.initUEVR(UEVR, callbackFunc)
 			guarded("on_pre_calculate_stereo_view_offset", on_pre_calculate_stereo_view_offset, device, view_index, world_to_meters, position, rotation, is_double)
 		end
 
-		executeUEVRCallbacks("preCalculateStereoView", device, view_index, world_to_meters, position, rotation, is_double)
+		runUEVRCallbacks("preCalculateStereoView", device, view_index, world_to_meters, position, rotation, is_double)
 	end)
 
 	uevr.sdk.callbacks.on_post_calculate_stereo_view_offset(function(device, view_index, world_to_meters, position, rotation, is_double)
+		stereoViewsSinceTick = stereoViewsSinceTick + 1
 		if on_post_calculate_stereo_view_offset ~= nil then
 			guarded("on_post_calculate_stereo_view_offset", on_post_calculate_stereo_view_offset, device, view_index, world_to_meters, position, rotation, is_double)
 		end
 
-		executeUEVRCallbacks("postCalculateStereoView", device, view_index, world_to_meters, position, rotation, is_double)
+		runUEVRCallbacks("postCalculateStereoView", device, view_index, world_to_meters, position, rotation, is_double)
 	end)
 
 	uevr.sdk.callbacks.on_pre_engine_tick(function(engine, delta)
+		stereoViewsSinceTick = 0
 		pawn = uevr.api:get_local_pawn(0)
 		guarded("level change", updateCurrentLevel)
 		updateDelay(delta)    -- contains each callback itself
@@ -1714,7 +1734,7 @@ function M.initUEVR(UEVR, callbackFunc)
 			guarded("on_pre_engine_tick", on_pre_engine_tick, engine, delta)
 		end
 
-		executeUEVRCallbacks("preEngineTick", engine, delta)
+		runUEVRCallbacks("preEngineTick", engine, delta)
 	end)
 
 	uevr.sdk.callbacks.on_post_engine_tick(function(engine, delta)
@@ -1722,7 +1742,7 @@ function M.initUEVR(UEVR, callbackFunc)
 			guarded("on_post_engine_tick", on_post_engine_tick, engine, delta)
 		end
 
-		executeUEVRCallbacks("postEngineTick", engine, delta)
+		runUEVRCallbacks("postEngineTick", engine, delta)
 	end)
 
 	if callbackFunc ~= nil then

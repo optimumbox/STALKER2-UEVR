@@ -82,8 +82,12 @@ local TARGET_BOUNDS_CM     = 30.0
 local PARTS_AFTER_HELD_S   = 2.0   -- parts are read once the item has been in the hand this long (equip animation over)
 local PAIR_AFTER_INVENTORY_S = 3.0 -- after the inventory closes the old item can still be in the hand for a moment
 
+-- Asked for several times a frame for every slot: a table that was checked once is not checked again.
+local checkedCfg, checkedSlots, checkedSlot = nil, nil, {}
+
 local function cfg()
     local c = Config.bodyItems
+    if c ~= nil and c == checkedCfg and c.slots == checkedSlots and c.dataVersion == DATA_VERSION then return c end
     if type(c) ~= "table" then
         c = {}
         Config.bodyItems = c
@@ -98,11 +102,14 @@ local function cfg()
         c.iconMeshes = {}
         c.dataVersion = DATA_VERSION
     end
+    checkedCfg, checkedSlots = c, c.slots
     return c
 end
 
 local function slotCfg(key)
     local slots = cfg().slots
+    local known = slots[key]
+    if known ~= nil and known == checkedSlot[key] then return known end
     if type(slots[key]) ~= "table" then slots[key] = {} end
     local s = slots[key]
     if type(s.location) ~= "table" then
@@ -118,6 +125,7 @@ local function slotCfg(key)
     end
     if type(s.rotation) ~= "table" then s.rotation = { 0.0, 0.0, 0.0 } end
     if type(s.scale) ~= "number" then s.scale = 1.0 end
+    checkedSlot[key] = s
     return s
 end
 M.slotCfg = slotCfg
@@ -1002,7 +1010,7 @@ uevrUtils.registerPostCalculateStereoViewCallback(function(device, view_index)
             saveIfDirty()
         end
     end
-    if anchor == nil then return end
+    if anchor == nil or not uevrUtils.isFirstStereoView() then return end
     -- menus, cutscenes, death: Entry.lua's gameplay tick stops calling update()
     if os.clock() - lastTickAt > 0.25 or gameState.inMenu or gameState.isInventoryPDA or gameState.isInCutscene
        or hiddenByScene() then
@@ -1016,8 +1024,7 @@ uevrUtils.registerPostCalculateStereoViewCallback(function(device, view_index)
         local loc = motionControllerActors:GetLocationByIndex(0)
         local rot = motionControllerActors:GetRotationByIndex(0)
         if loc == nil or rot == nil then return end
-        -- the second eye's pass sees the same HMD pose: write once per pose (not view_index == 0, which an alternating-eye
-        -- render mode only runs every other frame)
+        -- write once per pose
         local w = lastAnchorWrite
         if w.anchor == anchor and w.x == loc.x and w.y == loc.y and w.z == loc.z and w.yaw == rot.y then return end
         anchor:K2_SetWorldLocationAndRotation(uevrUtils.vector(loc.x, loc.y, loc.z, true), uevrUtils.rotator(0, rot.y, 0), false, reusable_hit_result, false)

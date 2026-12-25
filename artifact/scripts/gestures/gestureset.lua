@@ -65,13 +65,21 @@ function GestureSet:Update(context)
         for _, gesture in ipairs(roots) do
             if gesture then append(gesture, visited, order) end
         end
-        self._order, self._orderRoots, self._orderCount, self._orderVersion = order, roots, #roots, version
+        -- Nearly all use GestureBase:Evaluate, which is done in the loop below without the extra call.
+        local own = {}
+        for i, gesture in ipairs(order) do own[i] = gesture.Evaluate ~= GestureBase.Evaluate end
+        self._order, self._orderRoots, self._orderCount, self._orderVersion, self._ownEvaluate = order, roots, #roots, version, own
     end
 
-    local order = self._order
+    local order, own = self._order, self._ownEvaluate
     for i = 1, #order do
         local gesture = order[i]
-        gesture:Evaluate(context)
+        if own[i] then
+            gesture:Evaluate(context)
+        else
+            gesture.wasActive = gesture.isActive
+            gesture.isActive = gesture:EvaluateInternal(context)
+        end
         local execute = gesture.executionCallBack
         if execute then execute(gesture, context) end
     end

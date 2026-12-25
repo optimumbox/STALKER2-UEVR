@@ -496,9 +496,16 @@ end
 
 
 
+-- Both eyes are given the same game view, so once a frame is enough. With the old recoil (Config.recoil) every call moves its
+-- recovery on by a step: that keeps running for both.
+local earlyViewDone = false
+uevr.sdk.callbacks.on_pre_engine_tick(function() earlyViewDone = false end)
+
 --Callback for calculating Recoil
 uevr.params.sdk.callbacks.on_early_calculate_stereo_view_offset(
 function(device, view_index, world_to_meters, position, rotation, is_double)
+	if earlyViewDone and not Config.recoil then return end
+	earlyViewDone = true
 	gunKick.onGameView(rotation.x)
 
 	-- Skip ALL recoil logic for throwables. They have no WeaponPushbackData so

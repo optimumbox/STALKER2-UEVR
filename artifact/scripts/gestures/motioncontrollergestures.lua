@@ -12,9 +12,9 @@ local MotionControllerGesture = GestureBase:new({
 })
 
 function MotionControllerGesture:EvaluateInternal(context)    
-    -- Store past values
-    self.pastLocation = Vector3f.new(self.location.x, self.location.y, self.location.z)
-    self.pastRotation = Vector3f.new(self.rotation.x, self.rotation.y, self.rotation.z)
+    -- Store past values (each frame gets its own new vectors below, so these stay as they were)
+    self.pastLocation = self.location
+    self.pastRotation = self.rotation
     
     -- Get current position and rotation
     self.location = motionControllerActors:GetLocationByIndex(self.controllerIndex)

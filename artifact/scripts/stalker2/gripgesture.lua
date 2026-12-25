@@ -107,6 +107,21 @@ function GripGesture.inZone(gripAction)
 end
 
 function GripGesture:EvaluateInternal(context)
+    -- Nearly always: the grip is open, nothing is pending and the last squeeze is reported. Only the zone is noted then.
+    local grip = self.gripGesture
+    if not grip.isActive and not grip.wasActive and not self.wasActive and self.gripRiseAt == nil
+       and not self.graceCandidate and not self.deferredFire then
+        local rec = squeezes[grip]
+        if rec == nil or rec.done then
+            if self.zone.isActive then
+                local now = os.clock()
+                self.zoneActiveAt = now
+                if self.executionCallBack ~= nil then zoneSeenAt[grip] = now end
+            end
+            return false
+        end
+    end
+
     local now = os.clock()
     if self.zone.isActive then
         self.zoneActiveAt = now

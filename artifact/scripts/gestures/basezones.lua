@@ -27,13 +27,17 @@ function BodyZoneGesture:new(config)
 end
 
 function BodyZoneGesture:EvaluateInternal(context)
-    if not self.locationGesture or not self.locationGesture.isActive then
+    local from = self.locationGesture
+    if not from or not from.isActive then
         return false
     end
 
-    local x = self.locationGesture.location.x
-    local y = self.locationGesture.location.y
-    local z = self.locationGesture.location.z
+    -- plain numbers where the location gesture offers them: reading them from a vector is a call each
+    local x, y, z = from.px, from.py, from.pz
+    if x == nil then
+        local at = from.location
+        x, y, z = at.x, at.y, at.z
+    end
 
     return x >= self.minX and x <= self.maxX and
            y >= self.minY and y <= self.maxY and
@@ -65,13 +69,17 @@ function WeaponZoneGesture:new(config)
 end
 
 function WeaponZoneGesture:EvaluateInternal(context)
-    if not self.weaponLocationGesture or not self.weaponLocationGesture.isActive then
+    local from = self.weaponLocationGesture
+    if not from or not from.isActive then
         return false
     end
 
-    local x = self.weaponLocationGesture.weaponLocation.x
-    local y = self.weaponLocationGesture.weaponLocation.y
-    local z = self.weaponLocationGesture.weaponLocation.z
+    -- plain numbers where the location gesture offers them: reading them from a vector is a call each
+    local x, y, z = from.px, from.py, from.pz
+    if x == nil then
+        local at = from.weaponLocation
+        x, y, z = at.x, at.y, at.z
+    end
 
     return x >= self.minX and x <= self.maxX and
            y >= self.minY and y <= self.maxY and
