@@ -25,6 +25,12 @@ local ptmReload = require("stalker2.ptm_manual_reload") -- True Manual Reload fo
 local gameLeftGrip = require("stalker2.game_left_grip") -- two-handing on the game's own left grip (2026-12-02)
 local manualPump = require("stalker2.manual_pump") -- pump shotguns: pump by hand after each shot (2026-12-02)
 local rackSlide = require("stalker2.rack_slide") -- rack to chamber after an empty manual reload (driven by ptmReload)
+local gunAlign = require("stalker2.gun_align")
+local offHandGrab = require("stalker2.offhand_grab")
+require("stalker2.crosshair") -- hides the game's crosshair
+require("stalker2.steady_sun") -- sun shadows do not flicker back and forth
+require("stalker2.flat_hair") -- people's hair as flat cards: about 0.9 ms a frame when anyone is in view
+require("stalker2.sight_line") -- shots land where the sights point
 require("stalker2.muzzle_flash_fix") -- keeps the muzzle flash on the barrel (the game offsets it per shot)
 local gestureKeys = require("stalker2.gesturekeys") -- analog quiet window while a gesture key is delivered
 local knifeMelee = require("stalker2.knife_melee") -- physical knife swings -> RT, sped-up melee montage
@@ -1577,6 +1583,7 @@ uevr.sdk.callbacks.on_pre_engine_tick(
                             -- Per-item mesh offset for the items the attachments system does not own (knife,
                             -- bolt, grenades); consumed every frame by Base/basic.lua update_weapon_offset.
                             do
+                                gunAlign.setGun(currentWeaponName, isMeleeItem(currentWeaponName))
                                 local meshProfile = Config.weaponProfiles[currentWeaponName]
                                 if meshProfile and isMeleeItem(currentWeaponName) then
                                     _G.weaponMeshUserOffset = meshProfile.meshOffset
@@ -2398,6 +2405,12 @@ uevr.sdk.callbacks.on_xinput_get_state(function(retval, user_index, state)
     -- VR selection wheel: A / B while it is open (fire mode / ammo type). Must stay FIRST: nothing else may see them.
     pcall(vrWheel.takeButtons, state)
 
+    -- Weapon Alignment by hand: the sticks move the gun, not the player.
+    if not (gameState.inMenu or gameState.isInventoryPDA) and gunAlign.onInput(state) then return end
+
+    -- The off hand's trigger at a gun's fore grip takes the gun; elsewhere it stays the game's (the wheel).
+    if not (gameState.inMenu or gameState.isInventoryPDA) then pcall(offHandGrab.onInput, state, user_index) end
+
     -- X <-> B swap (applied unconditionally before any guards)
     if state ~= nil and Config.swapXandB then
         local buttons = state.Gamepad.wButtons
@@ -2961,8 +2974,28 @@ uevr.lua.add_script_panel("Stalker 2 VR", function()
     local hapticChanged, newHaptic = imgui.checkbox("Haptic Feedback (Gestures)", Config.hapticFeedback)
     if hapticChanged then Config.hapticFeedback = newHaptic; changed = true end
 
-    local recoilChanged, newRecoil = imgui.checkbox("Recoil", Config.recoil)
+    local recoilChanged, newRecoil = imgui.checkbox("Recoil (moves the camera)", Config.recoil)
     if recoilChanged then Config.recoil = newRecoil; changed = true end
+
+    local crossChanged, newCross = imgui.checkbox("Hide the Crosshair", Config.hideCrosshair)
+    if crossChanged then Config.hideCrosshair = newCross; changed = true end
+    local sunChanged, newSun = imgui.checkbox("Steady Sun Shadows", Config.steadySun)
+    if sunChanged then Config.steadySun = newSun; changed = true end
+    local hairChanged, newHair = imgui.checkbox("Flat Hair (faster near people; off: after loading a save)", Config.flatHair)
+    if hairChanged then Config.flatHair = newHair; changed = true end
+    local sightsChanged, newSights = imgui.checkbox("Shots Land Where the Sights Point", Config.shotsFollowSights)
+    if sightsChanged then Config.shotsFollowSights = newSights; changed = true end
+    local kickChanged, newKick = imgui.checkbox("Gun Kick (moves only the gun)", Config.gunKick)
+    if kickChanged then Config.gunKick = newKick; changed = true end
+
+    gunAlign.drawMenu()
+
+    local grabChanged, newGrab = imgui.checkbox("Off Hand Takes the Gun's Fore Grip (Left Trigger)", Config.offHandGrab)
+    if grabChanged then Config.offHandGrab = newGrab; changed = true end
+    if Config.offHandGrab then
+        local reachChanged, newReach = imgui.slider_float("Reach to the Fore Grip (cm)", tonumber(Config.offHandGrabReach) or 14.0, 8.0, 30.0)
+        if reachChanged then Config.offHandGrabReach = newReach; changed = true end
+    end
 
     local twoHandedChanged, newTwoHanded = imgui.checkbox("Two-Handed Aiming", Config.twoHandedAiming)
     if twoHandedChanged then Config.twoHandedAiming = newTwoHanded; changed = true end

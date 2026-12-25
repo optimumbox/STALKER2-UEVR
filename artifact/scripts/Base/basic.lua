@@ -3,6 +3,9 @@ require("Config.CONFIG")
 local GameState = require("stalker2.gamestate")
 local uevrUtils = require("libs/uevr_utils")
 local ikWeaponSync = require("stalker2.ik_weapon_sync")
+local gunKick = require("stalker2.gun_kick")
+local gunAlign = require("stalker2.gun_align")
+local offHandGrab = require("stalker2.offhand_grab")
 
 local api = uevr.api
 local vr = uevr.params.vr
@@ -139,6 +142,8 @@ local function fix_effects(world)
 end
 
 
+local alignedAt = nil
+
 -- Helper function to calculate socket offset
 local function update_weapon_offset(weapon_mesh, pawn)
     if not weapon_mesh then return end
@@ -195,9 +200,18 @@ local function update_weapon_offset(weapon_mesh, pawn)
     if user ~= nil and user.location ~= nil then
         ux, uy, uz = user.location[1] or 0, user.location[2] or 0, user.location[3] or 0
     end
-    local lossy_offset = Vector3f.new(offset.y + uy, offset.z + uz + VertDiff, -(offset.x + ux))
     -- Apply the offset to the weapon using motion controller state
     local state = UEVR_UObjectHook.get_or_add_motion_controller_state(weapon_mesh)
+    local right, up, back = offset.y + uy, offset.z + uz + VertDiff, -(offset.x + ux)
+    -- The player's own placing of the gun in the hand (menu "Weapon Alignment"); the virtual gunstock holds it to the head.
+    if not virtualGunstock then
+        local now = os.clock()
+        right, up, back = gunAlign.apply(weapon_mesh, state, right, up, back, now - (alignedAt or now))
+        alignedAt = now
+    else
+        gunAlign.undo(weapon_mesh, state)
+    end
+    local lossy_offset = Vector3f.new(right, up, back)
     state:set_hand(virtualGunstock and 2 or Config.dominantHand)
     state:set_location_offset(lossy_offset)
     state:set_permanent(true)
@@ -309,11 +323,13 @@ uevr.sdk.callbacks.on_post_calculate_stereo_view_offset(function(device, view_in
     -- Globals from Trackers.lua
     if not left_hand_component or not right_hand_component then
         ikWeaponSync.onWeaponPlaced(equipped_weapon)
+        gunAlign.onWeaponPlaced(equipped_weapon)
+        gunKick.onWeaponPlaced(equipped_weapon)
         return
     end
     
     -- Two handed weapon aiming (like rifles and shotguns)
-    if Config.twoHandedAiming and TwoHandedStateActive and is_using_two_handed_weapon and is_aiming(pawn) then
+    if Config.twoHandedAiming and not offHandGrab.isHolding() and TwoHandedStateActive and is_using_two_handed_weapon and is_aiming(pawn) then
         local dominant_hand_component
         if Config.dominantHand == 1 then dominant_hand_component = right_hand_component else dominant_hand_component = left_hand_component end
         local off_hand_component
@@ -350,9 +366,16 @@ uevr.sdk.callbacks.on_post_calculate_stereo_view_offset(function(device, view_in
 
     end
 
+    -- The off hand's trigger at the fore grip: it holds on, and never moves the gun (stalker2/offhand_grab.lua).
+    local grabOk, grabError = pcall(offHandGrab.onWeaponPlaced, equipped_weapon, is_using_two_handed_weapon and not Config.virtualGunstock,
+        Config.dominantHand == 1 and right_hand_component or left_hand_component, Config.dominantHand == 1 and left_hand_component or right_hand_component)
+    if not grabOk and not offHandGrabFailed then offHandGrabFailed = true; print("[OffHandGrab] " .. tostring(grabError)) end
+
     -- IK Arms: the weapon has its final pose for this frame - draw it where the visible IK arm pose was solved
     -- (stalker2/ik_weapon_sync.lua). No-op in Hands mode.
     ikWeaponSync.onWeaponPlaced(equipped_weapon)
+    gunAlign.onWeaponPlaced(equipped_weapon)
+    gunKick.onWeaponPlaced(equipped_weapon)
 end)
 
 -- Reset callback
@@ -476,6 +499,7 @@ end
 --Callback for calculating Recoil
 uevr.params.sdk.callbacks.on_early_calculate_stereo_view_offset(
 function(device, view_index, world_to_meters, position, rotation, is_double)
+	gunKick.onGameView(rotation.x)
 
 	-- Skip ALL recoil logic for throwables. They have no WeaponPushbackData so
 	-- GunFiringState goes stale, and ApplyRecoil() captures the wrong aim method.

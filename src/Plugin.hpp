@@ -1,6 +1,7 @@
 #pragma once
 
 #include <windows.h>
+#include <xmmintrin.h>
 
 #include <atomic>
 #include <memory>
@@ -43,8 +44,10 @@ public:
 
     void on_initialize() override;
     void on_pre_engine_tick(uevr::API::UGameEngine* engine, float delta) override;
+    void on_custom_event(const char* event_name, const char* event_data) override;
 private:
     static SDK::FTransform *on_get_weapon_forward(void *actor, SDK::FTransform *out_transform, int8_t type);
+    using get_weapon_forward_t = decltype(Stalker2VR::on_get_weapon_forward);
 
     // Aim hook: the pawn's WeaponInHands component, cached per pawn (see get_cached_weapon_in_hands).
     uevr::API::UObject* get_cached_weapon_in_hands();
@@ -67,8 +70,24 @@ private:
     int m_aim_retry_ticks{0};
     int m_aim_resolve_attempts{0};
 
+    // Shots go where the sights point (see "Shots" in Plugin.cpp).
+    static SDK::FTransform* on_get_shot_aim(void* actor, SDK::FTransform* out_transform, int8_t type);
+    static __m128 on_get_scatter(void* actor, int kind, void* state);
+    void aim_at_sight_point(uevr::API::UObject* pawn, SDK::FTransform& shot);
+    void hook_shot_aim();
+    void hook_scatter();
+    uintptr_t m_aim_function{};
+    bool m_shots_follow_sights{true};
+    bool m_shot_aim_done{false};
+    int m_shot_aim_wait{0};
+    enum class Sight { IRON, BORE, DOT };
+    Sight m_sight{Sight::IRON};
+    double m_dot_at[3]{}, m_dot_along[3]{}; // DOT: its line, in the gun's own space
+    get_weapon_forward_t* m_original_on_get_shot_aim{};
+    using get_scatter_t = decltype(Stalker2VR::on_get_scatter);
+    get_scatter_t* m_original_on_get_scatter{};
+
     int32_t m_on_get_weapon_forward_hook_id{};
-    using get_weapon_forward_t = decltype(Stalker2VR::on_get_weapon_forward);
     get_weapon_forward_t* m_original_on_get_weapon_forward{};
 
     
