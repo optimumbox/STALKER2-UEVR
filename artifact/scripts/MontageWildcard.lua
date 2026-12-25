@@ -1,3 +1,6 @@
+-- UEVR runs this file by itself, and Entry.lua requires it: once is enough.
+if _G.montageWildcardRuns then return _G.montageWildcardRuns end
+
 local uevrUtils = require("libs/uevr_utils")
 local pawnModule = require("libs/pawn")
 local hands = require("libs/hands")
@@ -113,4 +116,5 @@ pawnModule.registerIsArmBonesHiddenCallback(function()
     return nil
 end)
 
+_G.montageWildcardRuns = M
 return M
