@@ -7,6 +7,12 @@ STALKER 2 in VR with eye-tracked quad views, now built on [letmein-vr's STALKER 
 
 Updating: run the new launcher once. Your options are kept.
 
+## Fixed in this update
+- **Quad views now draw two views in one go on every PC.** The mod needs Microsoft's shader compiler (`dxcompiler.dll`) for that, and the releases before did not contain it. It only worked on PCs with the Windows SDK. Without it every shared draw went to the graphics card twice. If you played an earlier quad views release, please update.
+- With only an old Windows SDK installed, the old compiler could be picked up, which can crash. The mod now uses its own.
+
+Nothing else has changed since 3.4-quadviews.1.
+
 ## What is new since 3.2.1
 - **Everything from the main mod up to 3.4.** Your own body and legs in IK Arms mode with your items on the suit, silencers, sights and launchers fitted by hand, the fire mode switch worked by hand, the knife at your left hip, menus that open in front of you, and more. See the [main mod's releases](https://github.com/letmein-vr/STALKER2-UEVR/releases).
 - **Index controllers: the weapon wheel is on the right trackpad.** Press and hold it; the left trigger no longer opens the wheel. Choose by moving your hand or with the left thumbstick. If touching the trackpad is your D-pad shift, that still works. How hard you have to press is in the options menu (**How hard to press the trackpad**). Other controllers keep the left trigger.

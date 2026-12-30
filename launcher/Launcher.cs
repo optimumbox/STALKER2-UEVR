@@ -45,7 +45,7 @@ static class Mod
     static bool Installed()
     {
         var stamp = Path.Combine(Profile, Stamp);
-        return File.Exists(stamp) && File.ReadAllText(stamp).Trim() == Version && File.Exists(Path.Combine(Library, "UEVRBackend.dll"));
+        return File.Exists(stamp) && File.ReadAllText(stamp).Trim() == Version && File.Exists(Path.Combine(Library, "UEVRBackend.dll")) && File.Exists(Path.Combine(Library, "dxcompiler.dll"));
     }
     static string Library { get { return Path.Combine(Home, "uevr-" + Version); } }
 

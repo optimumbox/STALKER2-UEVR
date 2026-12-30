@@ -32,10 +32,14 @@ GOOD TO KNOW
 INSTALLING BY HAND (not needed with the launcher)
 Copy what is in "profile" into %APPDATA%\UnrealVRMod\Stalker2-Win64-Shipping,
 start the game, and at the main menu inject openxr_loader.dll and then
-UEVRBackend.dll from "uevr".
+UEVRBackend.dll from "uevr". Keep the files in "uevr" together: the mod needs
+dxcompiler.dll beside UEVRBackend.dll.
 
 CREDITS
 letmein-vr and contributors: the STALKER 2 VR mod this is built on.
 praydog: UEVR.
 LTSharpe: the Oblivion Remastered Performance Fix, which showed the upload
 memory fault fixed here.
+Microsoft: dxcompiler.dll, the DirectX Shader Compiler 1.8.2502.11 from the
+Windows SDK, unchanged. (c) Microsoft Corporation. The Windows SDK license
+terms apply to it.
