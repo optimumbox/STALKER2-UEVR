@@ -5,12 +5,18 @@
 // and makes it the target: the prompt, the outline and the Interact button all belong to the target. Here the candidate is
 // what a hand touches instead. All of the game's own checks stay.
 //
+// In some places the engine needs 9 ms for one search around a hand (it goes through a long list of collision objects before it looks at
+// their kind; 2026-12-29), and that 40 times a second. There the search is made without the collision world: Things keeps the usable things
+// nearby, found by going through the list of all objects a piece at a time.
+//
 // stalker2/hand_interact.lua sends where the hands are, and hears which hand has a target once the game has taken it.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <unordered_map>
+#include <vector>
 
 #include <windows.h>
 #include "uevr/API.hpp"
@@ -33,6 +39,9 @@ namespace {
     constexpr uint8_t INTERACTIVE = 15;       // the game's trace channel for things that can be used
     constexpr uint8_t BLOCKS = 2;
     constexpr uint64_t SEARCH_MS = 50, STALE_MS = 300, FORGET_MS = 5000;
+    constexpr double SLOW_MS = 1.5, NEARBY_CM = 800.0, PART_CM = 400.0;
+    constexpr uint64_t SLOW_FOR_MS = 30000;   // then the engine's search is tried once more
+    constexpr int32_t A_PIECE = 3000;         // objects looked at in one update
     constexpr double STAY_CM = 3.0;           // so much nearer must another thing be to take over
 
     struct Vec { double x, y, z; };
@@ -103,6 +112,13 @@ namespace {
         Call component{a_class(L"Class /Script/Engine.Actor"), L"GetComponentByClass", false};
         int g_class = component.at(L"ComponentClass"), g_result = component.at(L"ReturnValue");
 
+        // Only for the search without the collision world.
+        Call parts{a_class(L"Class /Script/Engine.Actor"), L"K2_GetComponentsByClass", false};
+        int l_class = parts.at(L"ComponentClass"), l_result = parts.at(L"ReturnValue");
+
+        Call stands{a_class(L"Class /Script/Engine.Actor"), L"K2_GetActorLocation", false};
+        int s_result = stands.at(L"ReturnValue");
+
         // Only for the weak pointers in what it returns: Unreal has no function that gives them out alone.
         Call hit{a_class(L"Class /Script/Engine.GameplayStatics"), L"MakeHitResult", true};
         int h_actor = hit.at(L"HitActor"), h_part = hit.at(L"HitComponent"), h_item = hit.at(L"HitItem"), h_weak_actor = 0, h_weak_part = 0;
@@ -150,6 +166,89 @@ namespace {
         hand.there = hand.at.x != 0.0 || hand.at.y != 0.0 || hand.at.z != 0.0;
     }
 
+    bool stops_use(Engine& e, API::UObject* part) {
+        e.response.clear();
+        e.response.get<uint8_t>(e.r_channel) = INTERACTIVE;
+        e.response.run(part);
+        return e.response.get<uint8_t>(e.r_result) == BLOCKS;
+    }
+
+    // An object remembered over several updates. It may be gone by then.
+    struct Known {
+        API::UObject* object{};
+        int32_t index{};
+        API::UObject* alive() const {
+            constexpr uint32_t NOT_NOW = 0x4001B630; // a template, still loading, or being destroyed
+            const auto objects = API::FUObjectArray::get();
+            return object != nullptr && objects != nullptr && objects->get_object(index) == object && (*(uint32_t*)((uint8_t*)object + 8) & NOT_NOW) == 0 ? object : nullptr;
+        }
+    };
+
+    // The usable things nearby, and those of their parts that a look would stop at.
+    class Things {
+    public:
+        struct Thing { Known actor; std::vector<Known> parts; };
+        const std::vector<Thing>& nearby() const { return m_nearby; }
+        void forget() { m_nearby.clear(); m_next.clear(); m_at = 0; }
+
+        void go_on(Engine& e, API::UObject* pawn) {
+            const auto objects = API::FUObjectArray::get();
+            if(objects == nullptr) return;
+            const auto count = objects->get_object_count();
+            for(const auto end = (std::min)(count, m_at + A_PIECE); m_at < end; ++m_at) {
+                const auto object = objects->get_object(m_at);
+                if(object == nullptr) continue;
+                const auto kind = object->get_class();
+                if(kind == nullptr) continue;
+                // A class may go and another take its place: asked again after each whole round.
+                const auto [it, fresh] = m_kinds.try_emplace(kind, false);
+                if(fresh) it->second = object->is_a(e.interaction);
+                if(it->second) look_at(e, pawn, {object, m_at});
+            }
+            if(m_at < count) return;
+            m_nearby.swap(m_next);
+            m_next.clear();
+            m_kinds.clear();
+            m_at = 0;
+        }
+
+    private:
+        void look_at(Engine& e, API::UObject* pawn, const Known& use) {
+            if(use.alive() == nullptr) return;
+            e.owner.clear();
+            e.owner.run(use.object);
+            const auto actor = e.owner.get<API::UObject*>(e.w_result);
+            if(actor == nullptr || actor == pawn) return;
+            Thing thing{{actor, index_of(actor)}, {}};
+            if(thing.actor.alive() == nullptr) return;
+            e.stands.clear();
+            e.stands.run(actor);
+            const auto at = e.stands.get<Vec>(e.s_result);
+            if(!std::any_of(std::begin(g_hands), std::end(g_hands), [&](const Hand& h) { return h.there && apart(h.at, at) < NEARBY_CM; })) return;
+            e.parts.clear();
+            e.parts.get<API::UObject*>(e.l_class) = e.primitive;
+            e.parts.run(actor);
+            API::TArray<API::UObject*> parts{};
+            std::memcpy((void*)&parts, e.parts.params + e.l_result, sizeof(parts));
+            for(const auto part : parts) if(part != nullptr && stops_use(e, part)) thing.parts.push_back({part, index_of(part)});
+            if(!thing.parts.empty()) m_next.push_back(std::move(thing));
+        }
+
+        std::vector<Thing> m_nearby, m_next;
+        std::unordered_map<void*, bool> m_kinds;
+        int32_t m_at{};
+    } g_things;
+
+    double g_search_ms{-1.0}; // The slowest of the last round; below 0: none was made.
+    uint64_t g_slow_until{};
+
+    double milliseconds() {
+        LARGE_INTEGER now{}, rate{};
+        QueryPerformanceCounter(&now);
+        QueryPerformanceFrequency(&rate);
+        return (double)now.QuadPart * 1000.0 / (double)rate.QuadPart;
+    }
+
     // The best thing within reach of one hand. `now`: what is touched already.
     Found search(Engine& e, API::UObject* pawn, int hand, const Found& now) {
         static uint8_t s_types[24]{};
@@ -158,26 +257,39 @@ namespace {
         API::UObject* ignored[1]{pawn};
         const List types{s_types, sizeof(s_types), sizeof(s_types)}, ignore{ignored, 1, 1};
         const auto at = g_hands[hand].at;
+        const bool slow = GetTickCount64() < g_slow_until || (g_slow_until != 0 && g_search_ms > SLOW_MS); // Tried once more and still slow: not for both hands.
 
-        e.overlap.clear();
-        e.overlap.get<API::UObject*>(e.o_world) = pawn;
-        e.overlap.get<Vec>(e.o_at) = at;
-        e.overlap.get<float>(e.o_radius) = (float)g_reach;
-        std::memcpy(e.overlap.params + e.o_types, &types, sizeof(types)); // Only read; both stay ours.
-        std::memcpy(e.overlap.params + e.o_ignore, &ignore, sizeof(ignore));
-        e.overlap.get<API::UObject*>(e.o_class) = e.primitive;
-        e.overlap.run();
-        API::TArray<API::UObject*> parts{}; // Ours now: it frees the engine's array.
-        std::memcpy((void*)&parts, e.overlap.params + e.o_out, sizeof(parts));
+        std::vector<API::UObject*> near_parts;
+        if(slow) {
+            for(const auto& thing : g_things.nearby()) {
+                if(thing.actor.alive() == nullptr) continue;
+                for(const auto& part : thing.parts) if(part.alive() != nullptr) near_parts.push_back(part.object);
+            }
+        } else {
+            e.overlap.clear();
+            e.overlap.get<API::UObject*>(e.o_world) = pawn;
+            e.overlap.get<Vec>(e.o_at) = at;
+            e.overlap.get<float>(e.o_radius) = (float)g_reach;
+            std::memcpy(e.overlap.params + e.o_types, &types, sizeof(types)); // Only read; both stay ours.
+            std::memcpy(e.overlap.params + e.o_ignore, &ignore, sizeof(ignore));
+            e.overlap.get<API::UObject*>(e.o_class) = e.primitive;
+            const auto from = milliseconds();
+            e.overlap.run();
+            g_search_ms = (std::max)(g_search_ms, milliseconds() - from);
+            API::TArray<API::UObject*> parts{}; // Ours now: it frees the engine's array.
+            std::memcpy((void*)&parts, e.overlap.params + e.o_out, sizeof(parts));
+            for(const auto part : parts) if(part != nullptr) near_parts.push_back(part);
+        }
 
         Found best{};
         API::UObject* best_part = nullptr;
-        for(const auto part : parts) {
-            if(part == nullptr) continue;
-            e.response.clear();
-            e.response.get<uint8_t>(e.r_channel) = INTERACTIVE;
-            e.response.run(part);
-            if(e.response.get<uint8_t>(e.r_result) != BLOCKS) continue;
+        for(const auto part : near_parts) {
+            if(!slow && !stops_use(e, part)) continue;
+
+            e.place.clear();
+            e.place.run(part);
+            const auto middle = apart(e.place.get<Vec>(e.p_result), at);
+            if(slow && middle > PART_CM) continue;
 
             e.owner.clear();
             e.owner.run(part);
@@ -188,10 +300,10 @@ namespace {
             e.closest.get<Vec>(e.c_point) = at;
             e.closest.run(part);
             const auto away = (double)e.closest.get<float>(e.c_result);
-            e.place.clear();
-            e.place.run(part);
+            // The engine's search only finds what is in reach. Below 0: the part can not tell, its middle has to do.
+            if(slow && (away >= 0.0 ? away : middle) > g_reach) continue;
             // Inside several at once: the one whose middle is nearest.
-            auto score = (away >= 0.0 ? (std::min)(away, g_reach) : g_reach) + 0.02 * (std::min)(apart(e.place.get<Vec>(e.p_result), at), 500.0);
+            auto score = (away >= 0.0 ? (std::min)(away, g_reach) : g_reach) + 0.02 * (std::min)(middle, 500.0);
 
             e.component.clear();
             e.component.get<API::UObject*>(e.g_class) = e.interaction;
@@ -243,6 +355,21 @@ namespace {
 
         if(now - g_searched_at >= SEARCH_MS) {
             g_searched_at = now;
+            // Twice in a row, so that one hiccup does not count.
+            static int slow_ones{};
+            if(now >= g_slow_until && g_search_ms >= 0.0) {
+                slow_ones = g_search_ms > SLOW_MS ? slow_ones + 1 : 0;
+                if(slow_ones >= 2) {
+                    if(g_slow_until == 0 || now - g_slow_until > SLOW_FOR_MS) API::get()->log_info("[hands] The engine needs %.1f ms for a search around a hand here: things nearby are listed instead", g_search_ms);
+                    g_slow_until = now + SLOW_FOR_MS;
+                    slow_ones = 1; // The next slow one decides.
+                } else if(slow_ones == 0 && g_slow_until != 0) {
+                    API::get()->log_info("[hands] The engine's search is fast again");
+                    g_slow_until = 0;
+                    g_things.forget();
+                }
+            }
+            g_search_ms = -1.0;
             Found best{};
             for(int hand = 0; hand < 2; ++hand) {
                 find_hand(*e, g_hands[hand]);
@@ -252,6 +379,8 @@ namespace {
             }
             g_found = best;
         }
+
+        if(now < g_slow_until) g_things.go_on(*e, pawn);
 
         const auto me = (uint8_t*)self;
         const auto deaf = [me] { // What the eyes see is not listened to.
