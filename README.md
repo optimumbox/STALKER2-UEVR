@@ -28,7 +28,7 @@ In the game's graphics settings choose DLSS or FSR at the quality you like, and 
 * For more speed, open the UEVR menu and turn on **Quad Views: Frame Warp**. It can show small artifacts.
 * To install by hand, use `Stalker2VR_QuadViews_Manual_Install.zip` and the README inside it.
 
-The source here contains everything of the main mod up to 3.4; the latest release may still be an older version. The mod without quad views, with its own launcher, is at [letmein-vr/STALKER2-UEVR](https://github.com/letmein-vr/STALKER2-UEVR).
+It contains everything of the main mod up to 3.4. The mod without quad views, with its own launcher, is at [letmein-vr/STALKER2-UEVR](https://github.com/letmein-vr/STALKER2-UEVR).
 
 ### VR Tutorial
 An in-game tutorial covers the controls and features. Raise your **left controller to your eyes and pull the Left Trigger** to open it at the last page you read; the same gesture (or **B**) closes it. It can also be opened from the UEVR menu: **Stalker 2 VR > VR Tutorial**.
@@ -72,6 +72,7 @@ Perform actions by physically reaching to different parts of your body and squee
 
 ### VR Selection Wheel
 * **Hold the Left Trigger** and the game's weapon wheel opens as a ring at your hand, drawn like the game's own wheel with a section per item that lights up when you point at it. The game slows down while it is open, as usual.
+* **Index controllers:** press and hold the **right trackpad** instead; the left trigger does not open the wheel. The ring opens at your right hand, the **left thumbstick** also selects, and **A** / **B** of either controller change the fire mode and the ammo or grenade type. How hard you have to press is in the options menu. If touching that trackpad is your D-pad shift, it still is: a press for the wheel sends no D-pad presses. Left-handed: the left trackpad and the right thumbstick.
 * **Move your hand a little for a weapon** (inner ring), **or further for the outer ring:** quickslots, detector, flashlight, NVG, binoculars, launcher, unarmed and the guitar. **Let go to use it.** Pushing the **Right Thumbstick** also selects: part way = inner ring, all the way = outer ring.
 * **Fire mode and ammo type in the centre:** while the wheel is open, press **A** to change the fire mode and **X** to change the ammo type of the weapon in your hands.
 * **Grenade type:** point at the grenade and press **X** to switch between your grenade types, as in the flat wheel. The wheel shows the button while you point at the grenade.

@@ -1,6 +1,7 @@
 require("Config.CONFIG")
 local MotionControllerGestures = require("gestures.motioncontrollergestures")
 local gameState = require("stalker2.gamestate")  -- cached at module level (perf: avoids per-tick lookup)
+local wheelButton = require("stalker2.wheel_button")
 
 -- stalker2/physical_throw.lua: the game's LT while a throwable is held (nil = normal mapping)
 local function physicalThrowLT()
@@ -16,9 +17,7 @@ GamepadState = {
     -- State properties
     gamepadState = nil,
     leftGripAction = nil,
-    rightGripAction = nil,
-    triggerLT_LB = false,
-    triggerRT_LB = false
+    rightGripAction = nil
 }
 
 -- Constructor
@@ -62,12 +61,7 @@ function GamepadState:UpdateLH(state)
     end
     self:unpressButton(XINPUT_GAMEPAD_RIGHT_SHOULDER)
     
-    if RTrigger > 125 then
-        self.triggerRT_LB = true
-    elseif RTrigger < 50 then
-        self.triggerRT_LB = false
-    end
-    if self.triggerRT_LB then
+    if wheelButton.read(RTrigger) then -- the weapon wheel
         self:pressButton(XINPUT_GAMEPAD_LEFT_SHOULDER)
     else
         self:unpressButton(XINPUT_GAMEPAD_LEFT_SHOULDER)
@@ -103,12 +97,7 @@ function GamepadState:UpdateRH(state)
     end
     self:unpressButton(XINPUT_GAMEPAD_RIGHT_SHOULDER)
     
-    if LTrigger > 125 then
-        self.triggerLT_LB = true
-    elseif LTrigger < 50 then
-        self.triggerLT_LB = false
-    end
-    if self.triggerLT_LB then
+    if wheelButton.read(LTrigger) then -- the weapon wheel
         self:pressButton(XINPUT_GAMEPAD_LEFT_SHOULDER)
     else
         self:unpressButton(XINPUT_GAMEPAD_LEFT_SHOULDER)

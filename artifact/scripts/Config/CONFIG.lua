@@ -285,6 +285,8 @@ Config = {
         enabled = true,
         debugLog = false, -- true: write data/vr_wheel_log.txt
         hand = "left",            -- "left" / "right" (main config panel)
+        handTrackpad = "button",  -- the same for Index controllers (button = the hand that presses the trackpad)
+        trackpadPress = 0.25,     -- Index: how hard the trackpad must be pressed, 0..1
         moveCm = 0.708,
         outerCm = 2.676,
         panelForwardCm = 3.375,

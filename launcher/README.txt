@@ -20,6 +20,8 @@ GOOD TO KNOW
 - You need the Steam version of the game, and Windows 10 or 11.
 - With a headset that tracks your eyes, the sharp area follows your gaze.
   Without eye tracking it stays in the middle.
+- Index controllers: press and hold the right trackpad for the weapon wheel.
+  All others: hold the left trigger.
 - More speed: press both thumbsticks in to open the menu, then turn on
   "Quad Views: Frame Warp". It is faster, but can show small artifacts.
 - Windows may warn about the launcher because it is not signed, and an

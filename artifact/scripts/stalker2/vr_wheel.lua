@@ -4,7 +4,7 @@
 --   * the view is created on the first wheel open of a session and then persists (collapsed when closed);
 --   * it refreshes its slots ONLY when it opens;
 --   * SetRenderOpacity(0) keeps it invisible while open, the game never resets it, and its slow-mo still runs.
--- So: hold the wheel button as today (VR trigger -> pad LB), keep the vanilla view at opacity 0, and read
+-- So: hold the wheel button as today (stalker2/wheel_button.lua -> pad LB), keep the vanilla view at opacity 0, and read
 -- its slots (plus the HUD quick panel and a few pawn getters) a moment after each open.
 -- While the wheel button is held, all pad input except LB is taken away from the game (so the vanilla
 -- wheel's own stick / trigger selection never moves) and the selection stick drives our ring
@@ -20,6 +20,7 @@ local haptics = require("stalker2.haptics")
 local gameState = require("stalker2.gamestate")
 local assets = require("stalker2.assets")
 local grenadeType = require("stalker2.grenade_type")
+local wheelButton = require("stalker2.wheel_button")
 
 local M = {}
 
@@ -398,7 +399,8 @@ end
 -- Public
 -- ---------------------------------------------------------------------------------------
 
-local function rightHanded() return Config.dominantHand ~= 0 end
+-- the hand that does not hold the wheel button: its stick selects. 0 = left, 1 = right
+local function freeHand() return 1 - wheelButton.hand() end
 
 -- ---------------------------------------------------------------------------------------
 -- Hand panel: the ring as an OpenXR quad layer at the hand (UEVR backend "UI_Panels")
@@ -421,17 +423,16 @@ local MAX_UI_PART = 0.98
 local anchor = nil              -- { pos, right, up, rect } for movement selection and the panel string
 local latchId = 0
 
--- the hand the ring opens at: the one holding the wheel button (right-hand dominant: left trigger -> left hand),
--- or the other one with Config.vrWheel.hand = "other". 0 = left, 1 = right.
--- 0 = left hand, 1 = right. Config.vrWheel.hand: "left" / "right" (main config panel, 2026-12-10); the older
--- dev-panel values "button" (the wheel-button hand: left when right-handed) / "other" still work.
+-- the hand the ring opens at. 0 = left hand, 1 = right. Config.vrWheel.hand: "left" / "right" (main config panel,
+-- 2026-12-10); the older dev-panel values "button" (the wheel-button hand: left when right-handed) / "other" still
+-- work. With the wheel on the trackpad (Index) the button sits in the other hand, so that has a setting of its own.
+local function handKey() return wheelButton.usesTrackpad() and "handTrackpad" or "hand" end
 local function wheelHand()
-    local h = cfg().hand
+    local h = cfg()[handKey()]
     if h == "left" then return 0 end
     if h == "right" then return 1 end
-    local buttonHand = rightHanded() and 0 or 1
-    if h == "other" then return 1 - buttonHand end
-    return buttonHand
+    if h == "other" then return freeHand() end
+    return wheelButton.hand()
 end
 
 local function setPanels(value)
@@ -668,9 +669,15 @@ end
 -- wheel's own ChangeAmmoType button (IMC_ItemSelector: Gamepad_FaceButton_Left). Raw (before the swap) that is
 -- 0x2000 with "Swap X and B" on and 0x4000 with it off; the physical button is X / B. Shown on the wheel by
 -- M.ammoButton() (2026-12-20: the hint used to show B while X did it, swap on).
-local CENTRE_BUTTONS = { { bit = 0x1000, what = "fire" }, { bit = 0x2000, what = "ammo", swapped = true } }
-local function ammoBit() return Config.swapXandB and 0x2000 or 0x4000 end
-function M.ammoButton() return Config.swapXandB and "X" or "B" end
+-- With the wheel on the trackpad that thumb is busy, so A and B of either controller do it (Index: both have A and B;
+-- they arrive as A / X from the right one and as B / Y from the left one).
+local CENTRE_BUTTONS = { { what = "fire" }, { what = "ammo" } }
+local function centreBit(what)
+    if wheelButton.usesTrackpad() then return what == "fire" and 0x3000 or 0xC000 end
+    if what == "fire" then return 0x1000 end
+    return Config.swapXandB and 0x2000 or 0x4000
+end
+function M.ammoButton() return Config.swapXandB and not wheelButton.usesTrackpad() and "X" or "B" end
 local CENTRE_REPEAT_S = 0.25
 local centrePress = nil        -- "fire" / "ammo" waiting for the next update
 local nextCentrePressAt = 0
@@ -679,10 +686,8 @@ function M.takeButtons(state)
     local pad = state.Gamepad
     local wheelUp = isOpen and lbDown and ringSlots ~= nil and isEnabled()
     for _, b in ipairs(CENTRE_BUTTONS) do
-        if b.swapped then
-            local bit = ammoBit()
-            if bit ~= b.bit then b.bit, b.wasDown, b.hidden = bit, false, false end -- option changed
-        end
+        local bit = centreBit(b.what)
+        if bit ~= b.bit then b.bit, b.wasDown, b.hidden = bit, false, false end -- option or controllers changed
         local down = (pad.wButtons & b.bit) ~= 0
         if down and not b.wasDown and wheelUp then
             b.hidden = true
@@ -882,9 +887,11 @@ local function centreInfo(d)
         ammoIcon = { texture = d.view.ammoTexture, material = d.view.ammoMaterial } }
 end
 
+local stickArmed = false       -- with the trackpad it is the walking stick: only from the centre on does it select
 local function showWheel(d)
     ringSlots = buildRing(d)
     hoveredRing, hoveredIndex = nil, nil
+    stickArmed = false
     local _, unit = wheelLayout()
     return ui.show(ringSlots.inner, ringSlots.outer, centreInfo(d), unit)
 end
@@ -892,14 +899,16 @@ end
 -- The selection stick, read from the VR controller itself. NOT from the XInput state: by the time it
 -- reaches on_xinput_get_state other layers may have zeroed sThumbRY (firing, gesture keys, scope
 -- brightness, UEVR) - in the first phase-2 test only left / right ever arrived (2026-12-09).
--- right-hand dominant: the wheel button is the left trigger, so the right thumb selects (and vice versa)
+-- The thumb of the hand without the wheel button selects (the other one may be busy holding the button).
 local axis = nil
 local function readStick()
     local vr = uevr.params.vr
     if axis == nil then axis = UEVR_Vector2f.new() end
-    local source = rightHanded() and vr.get_right_joystick_source() or vr.get_left_joystick_source()
+    local source = freeHand() == 1 and vr.get_right_joystick_source() or vr.get_left_joystick_source()
     vr.get_joystick_axis(source, axis)
     stickX, stickY = axis.x or axis.X or 0, axis.y or axis.Y or 0
+    if stickX * stickX + stickY * stickY < 0.09 or not wheelButton.usesTrackpad() then stickArmed = true end
+    if not stickArmed then stickX, stickY = 0, 0 end
 end
 
 -- The entry nearest to the direction x, y. A plate needs the hand to point at it (within PLATE_TOLERANCE); between
@@ -939,7 +948,7 @@ local function updateHover()
     readStick()
     local mag = math.sqrt(stickX * stickX + stickY * stickY)
     if mag >= STICK_HOVER then
-        hoverDirection(mag >= 0.92 and "outer" or "inner", stickX, stickY, rightHanded() and 1 or 0)
+        hoverDirection(mag >= 0.92 and "outer" or "inner", stickX, stickY, freeHand())
         return
     end
     if anchor == nil then return end
@@ -1066,7 +1075,7 @@ local function updateCentre(now)
             nextCentrePressAt = now + CENTRE_REPEAT_S
             pcall(swapGrenade, ge, gi, now)
             holdLbUntil = math.max(holdLbUntil, now + IN_WHEEL_HOLD_S)
-            haptics.pulse(rightHanded() and 1 or 0, 0.0, 0.03, 0.5)
+            haptics.pulse(freeHand(), 0.0, 0.03, 0.5)
             what = nil -- handled: the hover stays on the grenade wedge for the next press
         end
     end
@@ -1080,7 +1089,7 @@ local function updateCentre(now)
         pcall(performInWheel, CENTRE_ACTIONS[what])
         holdLbUntil = math.max(holdLbUntil, now + IN_WHEEL_HOLD_S) -- the game's wheel must outlive its action
         centreReadAt = { now + 0.05, now + 0.3 } -- the game may swap its text / icon during a short animation
-        haptics.pulse(rightHanded() and 1 or 0, 0.0, 0.03, 0.5)
+        haptics.pulse(freeHand(), 0.0, 0.03, 0.5)
         -- pressing moves the hand: drop what was hovered and start measuring from here, so that letting go of the
         -- wheel button now does not also equip something
         hoveredRing, hoveredIndex = nil, nil
@@ -1145,6 +1154,8 @@ end
 function M.setPreview(on) preview = on == true end
 function M.isPreview() return preview end
 function M.wheelHand() return wheelHand() end -- 0 left, 1 right (config panel)
+function M.setWheelHand(hand) cfg()[handKey()] = hand == 1 and "right" or "left" end
+M.usesTrackpad, M.pollButton = wheelButton.usesTrackpad, wheelButton.poll
 function M.hasData() return lastData ~= nil end
 
 -- gameplay pre-engine tick (not in menus)

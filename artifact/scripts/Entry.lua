@@ -2470,6 +2470,9 @@ uevr.sdk.callbacks.on_pre_engine_tick(
 end)
 
 uevr.sdk.callbacks.on_xinput_get_state(function(retval, user_index, state)
+    -- Index controllers: a trackpad press for the wheel must not count as a trackpad touch as well (D-pad shift, B).
+    if not (gameState.inMenu or gameState.isInventoryPDA or gameState.isConversation or gameState.isInCutscene) then vrWheel.pollButton(state) end
+
     -- VR selection wheel: A / B while it is open (fire mode / ammo type). Must stay FIRST: nothing else may see them.
     pcall(vrWheel.takeButtons, state)
 
@@ -3080,12 +3083,12 @@ uevr.lua.add_script_panel("Stalker 2 VR", function()
     do
         local vw = Config.vrWheel or {}
         Config.vrWheel = vw
-        local vwChanged, vwNew = imgui.checkbox("VR Selection Wheel (hold left trigger; off = the game's own wheel)##vrWheelMain", vw.enabled ~= false)
+        local vwChanged, vwNew = imgui.checkbox((vrWheel.usesTrackpad() and "VR Selection Wheel (press and hold the trackpad" or "VR Selection Wheel (hold left trigger") .. "; off = the game's own wheel)##vrWheelMain", vw.enabled ~= false)
         if vwChanged then vw.enabled = vwNew; changed = true end
         if vw.enabled ~= false then
             imgui.indent(20)
             local handChanged, handIdx = imgui.combo("Open at##vrWheelMain", vrWheel.wheelHand() + 1, { "Left hand", "Right hand" })
-            if handChanged then vw.hand = handIdx == 2 and "right" or "left"; changed = true end
+            if handChanged then vrWheel.setWheelHand(handIdx - 1); changed = true end
             local function f(label, key, default, lo, hi)
                 local c, v = imgui.slider_float(label .. "##vrWheelMain", tonumber(vw[key]) or default, lo, hi)
                 if c then vw[key] = v; changed = true end
@@ -3093,7 +3096,8 @@ uevr.lua.add_script_panel("Stalker 2 VR", function()
             f("Wheel size (cm)", "panelWidthCm", 35.1, 10.0, 75.0)
             f("Hand movement to select (cm)", "moveCm", 0.71, 0.3, 10.0)
             f("Hand movement for the outer items (cm)", "outerCm", 2.68, 1.0, 25.0)
-            imgui.text("While the wheel is open: A = fire mode, B = ammo type.")
+            if vrWheel.usesTrackpad() then f("How hard to press the trackpad", "trackpadPress", 0.25, 0.05, 0.9) end
+            imgui.text("While the wheel is open: A = fire mode, " .. vrWheel.ammoButton() .. " = ammo type.")
             imgui.unindent(20)
         end
     end
@@ -3730,7 +3734,7 @@ uevr.lua.add_script_panel("Stalker 2 VR", function()
             if pvChanged then vrWheel.setPreview(pvNew) end
             if not vrWheel.hasData() then imgui.text("Open the wheel once in game first - the preview shows its last contents.") end
             local ohChanged, ohIdx = imgui.combo("Open at##vrWheel", vrWheel.wheelHand() + 1, { "Left hand", "Right hand" })
-            if ohChanged then vw.hand = ohIdx == 2 and "right" or "left"; changed = true end
+            if ohChanged then vrWheel.setWheelHand(ohIdx - 1); changed = true end
             vwSlider("Size: height of the whole wheel (cm)", "panelWidthCm", 35.1, 10.0, 75.0)
             vwSlider("Forward from the controller (cm)", "panelForwardCm", 3.4, -30.0, 40.0)
             vwSlider("Right of the controller (cm)", "panelRightCm", 0.0, -40.0, 40.0)
