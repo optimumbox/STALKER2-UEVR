@@ -36,8 +36,13 @@ local function lookup()
 end
 
 function M.slow(person)
-	person.CharacterMovement:SetComponentTickIntervalAndCooldown(M.WALK_S)
 	local off = { hair = {}, body = {} }
+	local walking = person.CharacterMovement
+	local own_walk = walking:GetComponentTickInterval() or 0
+	if own_walk < M.WALK_S then -- the game may already run a far one more slowly
+		off.walk = own_walk
+		walking:SetComponentTickIntervalAndCooldown(M.WALK_S)
+	end
 	for _, hair in ipairs(person:K2_GetComponentsByClass(groom) or {}) do
 		if hair:IsComponentTickEnabled() then
 			hair:SetComponentTickEnabled(false)
@@ -57,7 +62,7 @@ function M.slow(person)
 end
 
 function M.normal(person, off)
-	person.CharacterMovement:SetComponentTickIntervalAndCooldown(0)
+	if off.walk ~= nil then person.CharacterMovement:SetComponentTickIntervalAndCooldown(off.walk) end
 	if next(off.body) ~= nil then
 		for _, part in ipairs(person:K2_GetComponentsByClass(mesh) or {}) do
 			local own = off.body[part:get_address()]
@@ -113,6 +118,11 @@ function M.count()
 	local n = 0
 	for _ in pairs(slowed) do n = n + 1 end
 	return n
+end
+
+function M.statusText()
+	if Config.easyUnseenPeople == false then return "off" end
+	return string.format("%d people slowed", M.count())
 end
 
 uevr.sdk.callbacks.on_pre_engine_tick(function()

@@ -58,6 +58,11 @@ uevr.sdk.callbacks.on_pre_engine_tick(function()
 		local body = pawn and pawn.Mesh
 		if not alive(body) then done = {} return end
 		walk(body, playing and tick == 1, 0) -- all materials once when an animation starts
+		if playing then -- the other hand's item can hang on the mod's own hand instead
+			local items = pawn.ItemAppearanceComponent
+			local second = items and items.SecondaryItemInHands
+			if alive(second) then walk(second, tick == 1, 0) end
+		end
 	end)
 end)
 

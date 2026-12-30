@@ -18,6 +18,8 @@ local ui = require("stalker2.vr_wheel_ui")
 local gestureKeys = require("stalker2.gesturekeys")
 local haptics = require("stalker2.haptics")
 local gameState = require("stalker2.gamestate")
+local assets = require("stalker2.assets")
+local grenadeType = require("stalker2.grenade_type")
 
 local M = {}
 
@@ -63,6 +65,11 @@ local function log(text)
     table.insert(logLines, string.format("%.3f %s", os.clock(), tostring(text)))
     while #logLines > LOG_LINES do table.remove(logLines, 1) end
     pcall(function() fs.write("vr_wheel_log.txt", table.concat(logLines, "\n") .. "\n") end)
+end
+
+-- how long an open takes, always in UEVR's log.txt (one line each)
+local function timing(text)
+    pcall(function() uevr.params.functions.log_info("[VR wheel] " .. text) end)
 end
 
 -- ---------------------------------------------------------------------------------------
@@ -358,6 +365,11 @@ local function findBlur()
     if alive(blur) then return blur end
     blur = nil
     if os.clock() < nextBlurLookupAt then return nil end
+    -- not in memory yet, and known without a search: ask again soon
+    if blurViewClass == nil and assets.isLoaded(BLUR_VIEW_CLASS) == false then
+        nextBlurLookupAt = os.clock() + 0.1
+        return nil
+    end
     -- a class / widget miss is retried at most every 2 s (a /Game class lookup miss costs ~400 ms)
     nextBlurLookupAt = os.clock() + 2.0
     if WidgetBlueprintLibrary == nil then return nil end
@@ -991,6 +1003,9 @@ end
 -- flat swap). The VR wheel withholds the stick, so the game's hover never gets there: B on the hovered grenade wedge
 -- sets HoveredSlot to the grenade slot itself, calls ChangeAmmoType, and puts the old hover back once the swap has
 -- been read (so a later B on the centre is the weapon's ammo again). The hover stays on the wedge for more presses.
+-- That changes only what the game's wheel shows: once it is shut the old type is back, whatever is hovered or selected
+-- (2026-12-29). stalker2/grenade_type.lua makes it so afterwards; `grenadeWanted` = the type the wedge was left on.
+local grenadeAtOpen, grenadeWanted = nil, nil -- icon names
 local grenadeReadAt = {}       -- os.clock() times at which to read the grenade wedge again
 local grenadeEntryIndex = nil  -- index of the swapped wedge in ringSlots.inner
 local savedHover = nil         -- { slot = previous HoveredSlot } while ours is set
@@ -1012,6 +1027,7 @@ end
 local function swapGrenade(e, index, now)
     local slot = view["W_ItemSelectorSlot" .. e.slotIndex]
     if slot == nil then log("grenade type: no slot " .. tostring(e.slotIndex)) return end
+    if grenadeAtOpen == nil then grenadeAtOpen = textureName(e.texture) end
     if savedHover == nil then savedHover = { slot = view.HoveredSlot } end
     view.HoveredSlot = slot
     local ok, err = pcall(function() view:ChangeAmmoType() end)
@@ -1030,6 +1046,7 @@ local function readGrenadeWedge(last)
         e.name = itemName(textureName(e.texture), SLOT_NAMES[5])
         e.label = e.name
         e.text = readText(slot.GrenadeText) or ""
+        grenadeWanted = textureName(e.texture)
     end)
     ui.refreshInner(grenadeEntryIndex)
     if last then
@@ -1087,6 +1104,7 @@ local function updateCentre(now)
 end
 
 local function closeRing()
+    if grenadeReadAt[1] ~= nil then pcall(readGrenadeWedge, false) end -- let go right after the press
     restoreHover()
     ringSlots = nil
     grenadeReadAt, grenadeEntryIndex = {}, nil
@@ -1136,6 +1154,7 @@ function M.update()
 
     updatePreview()
     resolveInputDeviceSubsystem()
+    grenadeType.update()
 
     -- HUD blur behind the wheel: off while the button is held or the wheel is open
     if isEnabled() then setBlurHidden(lbDown or isOpen) elseif blurHidden then setBlurHidden(false) end
@@ -1187,6 +1206,8 @@ function M.update()
         if previewShown then closeRing() previewShown = false end
         isOpen = true
         choice = nil
+        grenadeAtOpen, grenadeWanted = nil, nil
+        grenadeType.cancel() -- the wheel shows the type there is
         readAt = now + READ_DELAY_S
     elseif not open and isOpen then
         isOpen = false
@@ -1198,19 +1219,27 @@ function M.update()
         log("CLOSE" .. (choice and (" choice " .. fmt(choice.label)) or ""))
         -- the vanilla wheel is shut: now the keys act on the normal gameplay bindings
         if choice ~= nil and not choice.done and isEnabled() then
-            if choice.action.mode == "inwheel" then
+            if choice.kind == "slot" and choice.type == 5 and grenadeWanted ~= nil and grenadeWanted ~= grenadeAtOpen then
+                grenadeType.want(grenadeWanted, true)
+                grenadeWanted = nil
+            elseif choice.action.mode == "inwheel" then
                 log(choice.label .. ": missed (the wheel closed with the button)")
             else
                 pcall(performAfterClose, choice)
             end
         end
+        -- something else was chosen after the change: with the next grenade
+        if grenadeWanted ~= nil and grenadeWanted ~= grenadeAtOpen then grenadeType.want(grenadeWanted, false) end
+        grenadeAtOpen, grenadeWanted = nil, nil
         choice = nil
     end
 
     if readAt ~= nil and now >= readAt then
         readAt = nil
+        local ready = ui.isBuilt()
         local d = { view = readView(), quick = readQuickSlots(), pawn = readPawn() }
         lastData = d
+        local readDone = os.clock()
         if logEnabled() then logData(d) end
         if isEnabled() and lbDown then
             local ok, shown = pcall(showWheel, d)
@@ -1218,6 +1247,8 @@ function M.update()
             local okA, errA = pcall(openAnchor)
             if not okA then log("hand panel failed: " .. tostring(errA)) end
             if anchor == nil then log("no hand panel: ring only on the flat UI") end
+            timing(string.format("opened (%s): read %.0f ms, shown %.0f ms", ready and "built ahead" or "built now",
+                (readDone - now) * 1000, (os.clock() - readDone) * 1000))
         end
     end
 
@@ -1235,15 +1266,42 @@ function M.update()
 end
 
 function M.isOpen() return isOpen end
+
+-- The next step of what the first open needs, ahead of it (stalker2/prepare_ahead.lua). true: nothing left to do.
+local classesReady = false
+function M.prepare()
+    if not isEnabled() then return true end
+    if lbDown or isOpen or previewShown then return false end -- later
+    if not classesReady then
+        classesReady = true
+        if viewClass == nil then viewClass = uevrUtils.get_class("Class /Script/Stalker2.ItemSelectorView") end
+        if quickPanelClass == nil then quickPanelClass = uevrUtils.get_class("Class /Script/Stalker2.QuickPanel") end
+        if assets.isLoaded(BLUR_VIEW_CLASS) then blurViewClass = uevrUtils.get_class(BLUR_VIEW_CLASS) end
+        return false
+    end
+    if ui.isBuilt() then return true end
+    local done = ui.prepare(function()
+        local _, unit = wheelLayout()
+        return unit
+    end, M.ammoButton())
+    if done then
+        local built, missing = ui.isBuilt()
+        timing(built and ("built ahead, " .. missing .. " parts wait for the game's wheel") or "not built ahead")
+    end
+    return done
+end
 function M.getData() return lastData end
 
 -- level change / save load: never touch old references
 function M.onLevelChange()
+    grenadeType.cancel()
+    grenadeAtOpen, grenadeWanted = nil, nil
     view = nil
     quickPanel = nil
     blur = nil
     blurHidden = false
     blurViewClass = nil -- /Game class: may be freed with the level
+    classesReady = false
     isOpen = false
     readAt = nil
     opacityApplied = nil

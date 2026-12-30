@@ -1,5 +1,8 @@
 require("Config.CONFIG")
 local GestureBase = require("gestures.gesturebase")
+local bodyFrame = require("stalker2.body_frame")
+
+local ITEM_REACH = 9.0 -- cm, around an item shown on the body
 
 -- Base Body Zone Gesture class
 local BodyZoneGesture = GestureBase:new({
@@ -37,6 +40,21 @@ function BodyZoneGesture:EvaluateInternal(context)
     if x == nil then
         local at = from.location
         x, y, z = at.x, at.y, at.z
+    end
+    -- on the visible body when there is one (stalker2/body_frame.lua), else at the head
+    local onBody = from.onBody
+    if onBody ~= nil then
+        if self.region == nil then self.region = bodyFrame.regionOf(self.name) or false end
+        if self.region then
+            local at = onBody[self.region]
+            x, y, z = at.x, at.y, at.z
+            -- the item can also be taken where it is seen (set by stalker2/body_items.lua)
+            local item = self.itemAt
+            if item ~= nil and math.abs(x - item[1]) <= ITEM_REACH and math.abs(y - item[2]) <= ITEM_REACH
+                and math.abs(z - item[3]) <= ITEM_REACH then
+                return true
+            end
+        end
     end
 
     return x >= self.minX and x <= self.maxX and

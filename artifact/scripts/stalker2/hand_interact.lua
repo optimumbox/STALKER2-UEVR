@@ -3,12 +3,16 @@
 -- A hand near something that can be used makes it the game's target, with the game's prompt; the Interact button uses it, and so does
 -- a squeeze of that hand's grip. Loose items under the LEFT grip stay with physical_pickup.lua: there the grip takes them in the hand.
 -- With no hand near anything, looking works as before (Config.handInteractLook).
+-- The controllers are the hands in both modes (gloves and IK Arms), so nothing here depends on the mode.
+-- (From optimumbox's STALKER2-UEVR fork; here a squeeze that uses something is kept from the holsters, two-handing, the
+-- manual reload and the pickup, which read the grip from the controller and not from the pad.)
 local uevrUtils = require("libs/uevr_utils")
 local controllers = require("libs/controllers")
 local Config = require("Config.CONFIG")
 local gameState = require("stalker2.gamestate")
 local GripGesture = require("stalker2.gripgesture")
 local mc = require("gestures.motioncontrollergestures")
+local magReload = require("stalker2.mag_reload")
 
 local M = {}
 
@@ -18,6 +22,7 @@ local MIN_PRESS_S = 0.12     -- the game must see the button at least this long
 local LEFT, RIGHT = 1, 2
 local BUTTON = { XINPUT_GAMEPAD_LEFT_SHOULDER, XINPUT_GAMEPAD_RIGHT_SHOULDER } -- how the grips arrive
 local INTERACT = XINPUT_GAMEPAD_X
+local GRIP = { mc.LeftGripAction, mc.RightGripAction }
 
 local next_at, sent, said, said_at = 0, false, nil, 0
 local target_hand, target_item = nil, false
@@ -98,8 +103,20 @@ end)
 local function takes(hand)
 	if target_hand ~= hand or on_gun(hand) then return false end
 	if hand == LEFT and (target_item or carrying()) then return false end
-	if GripGesture.inZone(hand == LEFT and mc.LeftGripAction or mc.RightGripAction) then return false end -- a holster, a pouch, the head
-	return not (_G.physicalThrowDefersGrip ~= nil and _G.physicalThrowDefersGrip(hand == LEFT and mc.LeftGripAction or mc.RightGripAction))
+	if GRIP[hand]:IsLocked() then return false end -- another gesture has this squeeze
+	if GripGesture.inZone(GRIP[hand]) then return false end -- a holster, a pouch, the head, the fore-end
+	if hand == LEFT and magReload.isHandOverlappingMag() then return false end -- the magazine
+	return not (_G.physicalThrowDefersGrip ~= nil and _G.physicalThrowDefersGrip(GRIP[hand]))
+end
+
+local function let_go()
+	if pressing ~= nil then GRIP[pressing]:Unlock() end
+	pressing = nil
+end
+
+-- physical_pickup.lua: this left squeeze uses a door or a body, it does not also take an item lying nearby.
+_G.handInteractTakesLeftGrip = function()
+	return pressing == LEFT or (Config.handInteract ~= false and not idle() and takes(LEFT))
 end
 
 -- The pad as it comes: a squeeze that uses something is not a grip for anyone else.
@@ -111,11 +128,14 @@ function M.onGrips(state, user_index)
 	local now = os.clock()
 	for hand = LEFT, RIGHT do
 		local down = (pad.wButtons & BUTTON[hand]) ~= 0
-		if down and not was[hand] and pressing == nil and not idle() and takes(hand) then pressing, pressed_at = hand, now end
+		if down and not was[hand] and pressing == nil and not idle() and takes(hand) then
+			pressing, pressed_at = hand, now
+			GRIP[hand]:Lock() -- no holster and no two-handing from the same squeeze
+		end
 		was[hand] = down
 		if pressing == hand then
 			if down then pad.wButtons = pad.wButtons & ~BUTTON[hand]
-			elseif now - pressed_at >= MIN_PRESS_S then pressing = nil end
+			elseif now - pressed_at >= MIN_PRESS_S then let_go() end
 		end
 	end
 	if pressing == nil and not was[LEFT] and not was[RIGHT] then owner = nil end
@@ -124,13 +144,14 @@ end
 -- The pad as it goes to the game.
 function M.onInput(state, user_index)
 	if state == nil or pressing == nil or user_index ~= owner then return end
-	if idle() then pressing = nil return end
+	if idle() then let_go() return end
 	state.Gamepad.wButtons = state.Gamepad.wButtons | INTERACT
 end
 
 function M.reset()
 	off()
-	target_hand, target_item, pressing, owner, was = nil, false, nil, nil, { false, false }
+	let_go()
+	target_hand, target_item, owner, was = nil, false, nil, { false, false }
 end
 uevr.sdk.callbacks.on_script_reset(M.reset)
 uevrUtils.registerPreLevelChangeCallback(M.reset)

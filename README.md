@@ -11,7 +11,7 @@ Inject at the Main Menu, after shader compilation has finished.
 The profile's `plugins` folder must contain all the included plugins (see [Included Plugins](#included-plugins)) - they are in the release zip and the launcher.
 
 ### **Credits**
-Thanks and credits to: Mutar, jbusfield, gwizdek, Holydh and Pande4360, Joeyhodge, Remleo, tarenstrannik as well as Praydog of course.
+Thanks and credits to: Mutar, jbusfield, gwizdek, Holydh and Pande4360, Joeyhodge, Remleo, tarenstrannik, optimumbox as well as Praydog of course.
 
 ---
 ## Installing
@@ -28,7 +28,7 @@ In the game's graphics settings choose DLSS or FSR at the quality you like, and 
 * For more speed, open the UEVR menu and turn on **Quad Views: Frame Warp**. It can show small artifacts.
 * To install by hand, use `Stalker2VR_QuadViews_Manual_Install.zip` and the README inside it.
 
-The mod without quad views, with its own launcher, is at [letmein-vr/STALKER2-UEVR](https://github.com/letmein-vr/STALKER2-UEVR).
+This version contains everything of the main mod up to 3.4. The mod without quad views, with its own launcher, is at [letmein-vr/STALKER2-UEVR](https://github.com/letmein-vr/STALKER2-UEVR).
 
 ### VR Tutorial
 An in-game tutorial covers the controls and features. Raise your **left controller to your eyes and pull the Left Trigger** to open it at the last page you read; the same gesture (or **B**) closes it. It can also be opened from the UEVR menu: **Stalker 2 VR > VR Tutorial**.
@@ -50,6 +50,7 @@ Perform actions by physically reaching to different parts of your body and squee
 | **Primary Weapon** | Right shoulder | Right |
 | **Secondary Weapon** | Left shoulder | Right |
 | **Sidearm** | Right hip | Right |
+| **Knife** | Left hip | Right |
 | **Flashlight** | Head | Right |
 | **Night Vision** | Head | Left |
 | **Inventory** | Right shoulder | Left |
@@ -58,14 +59,16 @@ Perform actions by physically reaching to different parts of your body and squee
 | **Grenades** | Left chest | Right |
 | **PDA** | Left chest | Left |
 | **Fresh Magazine / Shells / Launcher Grenade (manual reload)** | Left hip | Left |
-| **Fire Mode Switch** | Left hand just above your right hand on the weapon | Left |
+| **Fire Mode Switch** | On the gun's own switch: hold the grip and move it | Left |
 | **Weapon Attachments (default off)** | Left shoulder | Left |
 
 * **Escape / Pause (default off):** Touch the **Right Thumb Rest** and click the **Left Thumbstick**.
 * **D-Pad Controls:** Activate using the **Right Controller Thumb Rest** and **Left Thumbstick**. You can change this via usual UEVR Input tab.
 * **Leaning:** Enabled via **Left Trigger**. If movement becomes very slow, Lean is likely toggled on!
 * **Haptic Feedback:** Controllers vibrate when successfully interacting with a body zone or the flashlight/NVG.
-* **Body Items:** See your grenade, detector, bolt, sidearm and spare magazine on your body at their gesture zones. They hide while climbing and during scripted animations. The sidearm only shows once it has been drawn at least once, and grenades and bolts are only learned from being held.
+* **Keep Running:** Grabbing weapons, grenades, bolts, the detector or the PDA from your body no longer stops you while you walk or run.
+* **Use Things by Hand:** Doors, bodies and items are used by the hand that touches them, with **Grip** or the Interact button. Looking at things still works too. Options: **Use Things by Hand**, its reach, and whether looking still works.
+* **Body Items:** See your grenade, detector, bolt, sidearm, knife and spare magazine on your body at their gesture zones. They hide while climbing and during scripted animations. The sidearm only shows once it has been drawn at least once, and grenades and bolts are only learned from being held.
 
 ### VR Selection Wheel
 * **Hold the Left Trigger** and the game's weapon wheel opens as a ring at your hand, drawn like the game's own wheel with a section per item that lights up when you point at it. The game slows down while it is open, as usual.
@@ -79,6 +82,10 @@ Perform actions by physically reaching to different parts of your body and squee
 * **Aim Down the Barrel:** Shots leave the weapon's barrel, not your head, and land where the iron sights point at any distance (`stalker2_uevr.dll`). They have the weapon's aimed spread without holding the aim button, and the game's gamepad aim assist does not bend them. Switch: **Shots Land Where the Sights Point** in the options menu. The plugin finds the game's aim function by itself, so it should keep working after game patches.
 * **No Crosshair:** The game's crosshair is hidden; the guns have their own sights. Switch: **Hide the Crosshair** in the options menu.
 * **Two-Handed Aiming:** Hold the **Left Grip** on the weapon barrel or handle to align shots. Your left hand sits where the game itself holds each weapon (the same spot, angle and finger pose), follows the gun's animations, and moves with foregrips and underbarrel attachments - in both Hands and IK modes. Ships pre-measured for most weapons; a new weapon / attachment combination is measured the first time you hold it still for about 2 seconds. Option: Debug Dev Config > Left Hand Pose Cache > **Use the game's own left grip** (on).
+* **Attachments by Hand:** Pick a silencer, sight or under-barrel launcher in the game's selector and it appears in your left hand. Turn a silencer onto the muzzle, put a sight on its rail, push a launcher up under the barrel. Pull the trigger to let the game fit it instead. Option: **Fit Silencers, Sights and Launchers by Hand** (on by default), with snap distances.
+* **Fire Mode by Hand:** Hold **Left Grip** on the gun's own fire mode switch and move it; it clicks from mode to mode. Works on 18 guns; others keep the old gesture (left hand just above your right hand). Option: **Fire Mode Switch by Hand** (on by default).
+* **Gun Kick:** The gun itself kicks with each shot; your view and aim are not affected. Option: **Gun Kick** (on by default, not used together with Recoil).
+* **Weapon Alignment:** Move, turn and tilt the guns in your hand, for one gun or all of them, for example to match a controller stock.
 * **Physical Knife Melee:** Swing right controller with knife equipped to melee.
 * **Physical Throwing:** Physically throw grenades and bolts by equipping one, holding down **Right Trigger** or **Right Grip** and releasing when you throw. Overarm and underarm both work; the item leaves your hand, follows your throw and bounces off walls and the ground. Grab a grenade from your chest and throw it in one motion; back-to-back throws are queued while the next grenade is equipped. Options under Debug Dev Config > Physical Throws (including an optional aim assist, off by default). Enabled by default; can be toggled off in the options menu.
 * **Physical Recoil (default off):** Firing kicks the VR camera upwards.
@@ -96,7 +103,7 @@ Enabled by default. Turn **Manual Reload** off in the options menu to use the ga
 * **Rack to Chamber:** After an empty reload, grab the slide / bolt / charging handle with **Left Grip** and pull it back; grabbed roughly the way the game does, your hand glides onto it with the game's grip. On pistols with the slide locked back you can also press **X** to drop the slide. Can be turned off per weapon type, and the grab distance set with **Rack Grab Radius**, in the options menu.
 * **Shotguns:** Grab shells one at a time from your left hip and push them into the loading port.
 * **Shell by Shell:** The SPSA, M860 (tube), RAM-2 and Three-Line load one round per insert: take a round from your left hip, bring it to the loading port and let go of **Left Grip**, as often as you want. Pull the trigger to finish early. (The RAM-2 loads two per insert.) Let go of a round away from the gun and it drops to the floor. Turn off **Load Shotgun Shell by Shell** for the old one-insert reload.
-* **Manual Bolt:** The Three-Line rifle's bolt is worked by hand after every shot: hold **Left Grip** on the bolt knob, lift, pull back, push forward and turn it down. The same movement opens the rifle for a reload and closes it afterwards. **Manual Bolt** and **Work the bolt after every shot** in the options menu turn it off.
+* **Manual Bolt:** The bolt of the Three-Line and the M701 is worked by hand after every shot: hold **Left Grip** on the bolt knob, lift, pull back, push forward and turn it down. On the Three-Line the same movement opens the rifle for a reload and closes it afterwards; the M701 keeps its magazine reload. **Manual Bolt** and **Work the bolt after every shot** in the options menu turn it off.
 * **Manual Shotgun Pump:** Pump-action shotguns (M860, SPSA) are pumped by hand after every shot: hold the fore-end two-handed, pull it back, then push it forward. The trigger stays blocked until you do, with a haptic click at each end. The spent shell flies out of the port and bounces, and the pump sounds play on your pump. Option: Stalker 2 VR Config > **Manual Shotgun Pump** (on by default).
 * **Under-barrel Grenade Launchers:** With the launcher switched in, take a grenade from your **left hip** and load it into the launcher; the launcher stays open while you hold the grenade.
 * **Holemaker:** A magazine reload on the attachment's own magazine, then rack its bolt by hand after an empty reload.
@@ -115,17 +122,18 @@ Enabled by default. Turn **Manual Reload** off in the options menu to use the ga
 
 ### Immersive Animations & VR Hands
 * **Dynamic Grip:** Fingers automatically curl to the unique shape of weapons, bolts, or scanners, and uncurl smoothly when you put an item away or let go of a two-handed grip.
-* **Animation Sync:** VR hands automatically sync when performing actions like attaching silencers or scopes.
 * **Consumables/Ladders/PDA:** VR hands disappear and the full body becomes visible during these animations.
 * **VR Hand Shadows:** Enables dynamic shadows for VR Hands (disabled by default).
 
-### Hands, IK Arms & Full Body
-* **Arms Mode:** Choose between **Hands** (default) and **IK Arms** in the options menu; in IK Arms mode you can also enable **IK Full Body** to show the body and legs (experimental).
+### Hands, IK Arms, Body & Legs
+* **Arms Mode:** Choose between **Hands** (default) and **IK Arms** in the options menu; in IK Arms mode **Show my body and legs** (on by default) lets you look down and see your own suit and legs, walking with you.
+* **Items on Your Suit:** With the body shown, your sidearm, knife, grenade, detector, bolt and spare ammo sit on the suit itself, and you grab them from there.
+* **Movement (IK Arms):** You walk where you look, and your body turns after your head.
 * **Locked Weapons:** In IK modes, weapons and attachments are locked to each hand with zero drift.
-* **Positioning:** Updated positioning of IK arms and shoulders, with sliders for the experimental full body mode (shoulder smoothing, height, width and forward).
+* **Positioning:** Sliders in the options menu move the body forward or back and set the shoulder height.
 
 ### Menus & Cutscenes
-* **Static UI:** Menus, NPC conversations, and in-game cutscenes anchor in front of you to prevent head-sway.
+* **Static UI:** Menus, the inventory, trading, NPC conversations, and in-game cutscenes anchor in front of you to prevent head-sway, also after you have turned around in your room.
 * **Note:** Cutscene anchoring can be jarring!
 * **2D Cutscene Toggle:** Experimental toggle option for 2D Screen cutscenes (tested on Quest 3 with Virtual Desktop only)
 * **Hide HUD:** Option to hide the game HUD.
@@ -153,12 +161,15 @@ All of these ship in the profile's `plugins` folder (release zip and launcher):
 
 * `artifact/` - the UEVR profile (`Stalker2-Win64-Shipping`): scripts, data (including the learned reload, grip and pump data), plugins and UEVR config. Releases zip this folder.
 * `src/` - source of `stalker2_uevr.dll` (aim fix plugin).
+* `launcher/` - source of the one-file launcher.
+* `tests/` - checks for the scripts; run them from this folder with Lua 5.4, for example `lua tests/gun_align_test.lua`.
+* The matching `UEVRBackend.dll` (quad views, single pass, frame warp) is built from [optimumbox/UEVR, branch `stalker2-quad-views`](https://github.com/optimumbox/UEVR/tree/stalker2-quad-views). [How it works and how to build or merge it](https://github.com/optimumbox/UEVR/blob/stalker2-quad-views/docs/stalker2-quad-views.md).
 * Pushing a version tag makes CI build the plugin, zip `artifact/` and publish it to that tag's release.
 
 ### Building the plugin
 
 ```
-git clone --recursive https://github.com/letmein-vr/STALKER2-UEVR.git
+git clone --recursive https://github.com/optimumbox/STALKER2-UEVR.git
 cmake -B build -G "Visual Studio 18 2026" -A x64
 cmake --build build --config Release
 ```

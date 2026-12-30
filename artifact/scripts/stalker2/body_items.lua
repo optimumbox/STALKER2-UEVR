@@ -41,6 +41,10 @@
 -- frame's pose there), and each item hangs on it at its zone's centre plus the slot's own offset / rotation /
 -- scale, tuned in the dev panel. Same frame in Hands, IK Arms and IK + body modes.
 --
+-- With the body shown in IK Arms (2026-12-29, stalker2/ik_full_body.lua) the items hang on it instead: the anchor follows
+-- the body, each item sits on the outside of the suit worn (stalker2/suit_places.lua) plus its own set of offsets
+-- (slots.<slot>.onSuit), and its zone also reaches around the place where it is seen.
+--
 -- External slots (2026-10-17): another module builds the item and says when it is out of its zone (M.setProvider);
 -- this module only places / shows / hides / destroys it. Used for the manual reload's belt pouch at the left hip.
 require("Config.CONFIG")
@@ -49,6 +53,7 @@ local gameState = require("stalker2.gamestate")
 local motionControllerActors = require("gestures.motioncontrolleractors")
 local zonesStanding = require("gestures.bodyzone")
 local zonesSitting = require("gestures.bodyzonesitting")
+local bodyFrame = require("stalker2.body_frame")
 
 local M = {}
 
@@ -59,6 +64,8 @@ local M = {}
 --   grenade: the last type that was in the hand (F1 / RGD-5). Nothing tells how many are left, so it stays on the
 --            body after the last one is thrown.
 -- (A PDA slot was tried and dropped on request, 2026-10-12.)
+--   knife (2026-12-26): left hip, taken with the right hand; hangs handle up, in front of the reload pouch. There is
+--            only one, a whole mesh with its own material, so it shows without having been drawn first (mesh = ...).
 --   ammo (2026-10-17): external = the item is built by another module (ptm_manual_reload.lua: the belt pouch holding
 --            the next mag / shell / speedloader / rocket for a manual reload), see M.setProvider. Its placement is
 --            saved per ammo type (slots.ammo.byType.<mag|shell|speedloader|rocket>) - a rocket and a pistol mag do
@@ -68,9 +75,15 @@ local SLOTS = {
     { key = "detector", label = "Detector (right chest)", zone = "rightChestZoneLH", widget = "Detector" },
     { key = "grenade",  label = "Grenade (left chest)",   zone = "leftChestZoneRH",  location = { 0.0, -4.0, 4.0 } },
     { key = "bolt",     label = "Bolt (right chest)",     zone = "rightChestZoneRH", location = { 0.0, 5.0, -6.0 } },
+    { key = "knife",    label = "Knife (left hip)",       zone = "leftHipZoneRH",    location = { 10.0, 2.0, 2.0 },
+      rotation = { 180.0, 0.0, 0.0 }, rightHanded = true,
+      mesh = "SkeletalMesh /Game/_STALKER2/SkeletalMeshes/weapons/knifes/knife/SK_knife.SK_knife" },
     { key = "ammo",     label = "Reload ammo pouch (left hip)", zone = "leftHipZoneLH", external = true },
 }
 M.SLOTS = SLOTS
+
+local SLOT_BY_KEY = {}
+for _, slot in ipairs(SLOTS) do SLOT_BY_KEY[slot.key] = slot end
 
 local LEARN_INTERVAL_S     = 0.5
 local INVENTORY_INTERVAL_S = 0.5
@@ -115,15 +128,13 @@ local function slotCfg(key)
     if type(s.location) ~= "table" then
         -- a slot added after settings.json was first written is not in the saved table: its default offset
         -- comes from SLOTS, not from Config/CONFIG.lua (the saved "slots" table replaces that one as a whole)
-        local default = { 0.0, 0.0, 0.0 }
-        for _, slot in ipairs(SLOTS) do
-            if slot.key == key and slot.location ~= nil then
-                default = { slot.location[1], slot.location[2], slot.location[3] }
-            end
-        end
-        s.location = default
+        local l = SLOT_BY_KEY[key] and SLOT_BY_KEY[key].location or { 0.0, 0.0, 0.0 }
+        s.location = { l[1], l[2], l[3] }
     end
-    if type(s.rotation) ~= "table" then s.rotation = { 0.0, 0.0, 0.0 } end
+    if type(s.rotation) ~= "table" then
+        local r = SLOT_BY_KEY[key] and SLOT_BY_KEY[key].rotation or { 0.0, 0.0, 0.0 }
+        s.rotation = { r[1], r[2], r[3] }
+    end
     if type(s.scale) ~= "number" then s.scale = 1.0 end
     checkedSlot[key] = s
     return s
@@ -133,7 +144,23 @@ M.slotCfg = slotCfg
 -- Where an item sits: the slot's own offsets, or for an external slot whose provider names a placement type, that
 -- type's (started from the slot's offsets the first time the type is seen).
 local currentType = {} -- [slotKey] = placement type of the item shown now (external slots)
-local function placementCfg(key, placementType)
+-- thicker than the magazine that the reload pouch's place on the suit is meant for: further out (left hip)
+local THICKER = { rocket = 3.0, speedloader = 1.0 }
+local function onSuitCfg(base, placementType)
+    if type(base.onSuit) ~= "table" then base.onSuit = {} end
+    local b = base.onSuit
+    if type(b.location) ~= "table" then b.location = { 0.0, -(THICKER[placementType] or 0.0), 0.0 } end
+    -- turned and sized as in the zone, until changed
+    if type(b.rotation) ~= "table" then b.rotation = { base.rotation[1] or 0, base.rotation[2] or 0, base.rotation[3] or 0 } end
+    if type(b.scale) ~= "number" then b.scale = base.scale end
+    return b
+end
+
+local placementCfg
+placementCfg = function(key, placementType, onBody)
+    if onBody then
+        return onSuitCfg(placementCfg(key, placementType), placementType)
+    end
     local s = slotCfg(key)
     if placementType == nil then return s end
     if type(s.byType) ~= "table" then s.byType = {} end
@@ -151,7 +178,7 @@ end
 -- Dev panel: the offsets the sliders edit for this slot right now, and the placement type they belong to (nil for
 -- the normal slots).
 function M.placementCfg(key)
-    return placementCfg(key, currentType[key]), currentType[key]
+    return placementCfg(key, currentType[key], bodyFrame.get() ~= nil), currentType[key]
 end
 
 -- External slots: provider() -> source, or nil + a status note. source = {
@@ -185,6 +212,7 @@ local anchorPawnAddress = nil
 local items = {}            -- [slotKey] = { component, assetAddress, fovAt, shown }
 local assetCache = {}       -- [path] = true (exists) / false (could not be found or loaded this session); never the object
 local inHand = {}           -- [slotKey] = true while that slot's item is the one in the hand
+local asked = {}            -- [slotKey] = os.clock() until which it counts as taken: grabbed, not in the hand yet
 local nextLearnAt = 0
 local nextInventoryAt = 0
 local lastBuildAttempt = 0
@@ -283,6 +311,7 @@ local function wantedPath(key)
         return nil, "new item " .. s.icon .. " - draw it once"
     end
     if type(s.mesh) == "string" and s.mesh ~= "" then return s.mesh end
+    if SLOT_BY_KEY[key].mesh ~= nil then return SLOT_BY_KEY[key].mesh end
     return nil, "not seen yet - draw it once or open the inventory"
 end
 
@@ -464,6 +493,8 @@ local function learn()
             local name = string.lower(asset:get_fname():to_string())
             if string.find(name, "bolt", 1, true) ~= nil then
                 key = "bolt"
+            elseif string.find(name, "knife", 1, true) ~= nil then
+                key = "knife"
             elseif string.find(name, "sk_f1", 1, true) ~= nil or string.find(name, "sk_rgd", 1, true) ~= nil
                 or string.find(name, "grenade", 1, true) ~= nil then
                 key = "grenade"
@@ -489,6 +520,50 @@ local function learn()
         keepHeld(asset)
         remember("detector", asset, detector)
     end)
+end
+
+-- The copy goes the moment its item is grabbed (or picked on the wheel), not once the game has put it in the hand: that
+-- takes the old weapon's animation first. Back after ASKED_S if the game did not hand it over. (2026-12-26)
+local ASKED_S = 2.5
+local ASKED_BY_KEY = { ["1"] = "knife", ["2"] = "sidearm", ["3"] = "", ["4"] = "", ["5"] = "grenade", ["6"] = "bolt" }
+function M.onAsked(key)
+    key = tostring(key)
+    local slot = ASKED_BY_KEY[key]
+    if slot ~= nil then
+        for _, other in pairs(ASKED_BY_KEY) do asked[other] = nil end -- one main hand: only the last one asked for comes
+    elseif key == "7" then
+        slot = "detector"
+    end
+    -- the one in the hand already is being put away by this
+    if slot ~= nil and slot ~= "" and not inHand[slot] then asked[slot] = os.clock() + ASKED_S end
+end
+
+local function isTaken(key)
+    if inHand[key] then
+        asked[key] = nil
+        return true
+    end
+    local untilT = asked[key]
+    if untilT == nil then return false end
+    if os.clock() < untilT then return true end
+    asked[key] = nil
+    log(key .. ": asked for, not in the hand")
+    return false
+end
+
+-- Another item in the hand than on the last tick: learn() at once instead of at its next turn (two reads per tick)
+local lastHeld, lastDetector = nil, nil
+local function handsChanged()
+    local held = nil
+    pcall(function()
+        local weapon = gameState._frameWeapon
+        local asset = weapon and weapon.SkeletalMesh or nil
+        held = asset and asset:get_address() or nil
+    end)
+    local detector = gameState.isDetectorEquipped == true
+    if held == lastHeld and detector == lastDetector then return false end
+    lastHeld, lastDetector = held, detector
+    return true
 end
 
 -- ---------------------------------------------------------------------------------------
@@ -605,9 +680,11 @@ local function createParts(pawn, component, path)
         local ok, err = pcall(function()
             -- The loose round and its ejected case (SM_wpn_udp_SM_bullet / _bullet_shell on jnt_bullet /
             -- jnt_bullet_shell) only make sense under the weapon's animation: in the copy's reference pose they
-            -- hang next to the gun (first visible run, 2026-10-12).
+            -- hang next to the gun (first visible run, 2026-10-12). The same for the Rhino's speedloader, whose inner part
+            -- the game leaves visible (2026-12-29).
             local socket = string.lower(part.socket or "")
-            if string.find(socket, "bullet", 1, true) ~= nil or string.find(socket, "shell", 1, true) ~= nil then
+            if string.find(socket, "bullet", 1, true) ~= nil or string.find(socket, "shell", 1, true) ~= nil
+                or string.find(socket, "loader", 1, true) ~= nil then
                 skipped = skipped + 1
                 return
             end
@@ -737,14 +814,26 @@ end
 
 -- K2_SetRelative...: plain writes to the Relative* properties only reach the world transform (and the renderer)
 -- when the parent next moves, which left a freshly placed item at the anchor's origin for a frame
+local STEP = 0.3 -- cm; the hips move a little against the chest all the time
 local function place(key, zoneKey, item)
     local set = Config.sittingExperience and zonesSitting or zonesStanding
     local zone = set[zoneKey]
     if zone == nil then return end
-    local s = placementCfg(key, item.placementType)
-    local lx = (zone.minX + zone.maxX) / 2 + (s.location[1] or 0)
-    local ly = (zone.minY + zone.maxY) / 2 + (s.location[2] or 0)
-    local lz = (zone.minZ + zone.maxZ) / 2 + (s.location[3] or 0)
+    local frame = bodyFrame.get()
+    local point = frame ~= nil and frame.points[key] or nil
+    local s = placementCfg(key, item.placementType, point ~= nil)
+    local lx, ly, lz
+    if point ~= nil then
+        lx, ly, lz = point[1] + s.location[1], point[2] + s.location[2], point[3] + s.location[3]
+        zone.itemAt = { lx, ly, lz }
+        lz = lz + frame[bodyFrame.regionOf(zone.name)] - frame.chest -- the anchor is at chest height
+        local last = item.placed
+        if last ~= nil and math.abs(last[1] - lx) < STEP and math.abs(last[3] - lz) < STEP then lx, lz = last[1], last[3] end
+    else
+        lx = (zone.minX + zone.maxX) / 2 + (s.location[1] or 0)
+        ly = (zone.minY + zone.maxY) / 2 + (s.location[2] or 0)
+        lz = (zone.minZ + zone.maxZ) / 2 + (s.location[3] or 0)
+    end
     local rp, ry, rr = s.rotation[1] or 0, s.rotation[2] or 0, s.rotation[3] or 0
     local scale = s.scale
     -- Placed once per change (zone set, slider offsets, placement type): the anchor carries the item from there, so
@@ -875,7 +964,11 @@ local function updateLearned(pawn, slot)
     local key = slot.key
     local s = slotCfg(key)
     local path, note = nil, nil
-    if s.enabled ~= false then path, note = wantedPath(key) end
+    if slot.rightHanded and Config.dominantHand == Handed.Left then
+        note = "right-handed only" -- the left-handed preset takes it elsewhere
+    elseif s.enabled ~= false then
+        path, note = wantedPath(key)
+    end
     local exists = path ~= nil and loadAsset(path) ~= nil
     local item = items[key]
     if not exists then
@@ -901,7 +994,7 @@ local function updateLearned(pawn, slot)
     if item == nil then return end
     place(key, slot.zone, item)
     fixFOV(item)
-    local show = not inHand[key]
+    local show = not isTaken(key)
     setShown(item, show)
     if item.shortName == nil then item.shortName = string.match(path, "%.([^%.]+)$") or path end
     local shortName = item.shortName
@@ -976,7 +1069,7 @@ function M.update()
         wasInInventory = false
         M.holdBuilds()
     end
-    if now >= nextLearnAt then
+    if handsChanged() or now >= nextLearnAt then
         nextLearnAt = now + LEARN_INTERVAL_S
         learn()
         saveIfDirty()
@@ -1021,14 +1114,21 @@ uevrUtils.registerPostCalculateStereoViewCallback(function(device, view_index)
         return
     end
     pcall(function()
-        local loc = motionControllerActors:GetLocationByIndex(0)
-        local rot = motionControllerActors:GetRotationByIndex(0)
-        if loc == nil or rot == nil then return end
+        local loc, yaw = nil, nil
+        bodyFrame.changed() -- the body has moved with the player since the tick
+        local frame = bodyFrame.get()
+        if frame ~= nil then
+            loc, yaw = { x = frame.x, y = frame.y, z = frame.chest }, frame.yaw
+        else
+            local rot = motionControllerActors:GetRotationByIndex(0)
+            loc, yaw = motionControllerActors:GetLocationByIndex(0), rot ~= nil and rot.y or nil
+        end
+        if loc == nil or yaw == nil then return end
         -- write once per pose
         local w = lastAnchorWrite
-        if w.anchor == anchor and w.x == loc.x and w.y == loc.y and w.z == loc.z and w.yaw == rot.y then return end
-        anchor:K2_SetWorldLocationAndRotation(uevrUtils.vector(loc.x, loc.y, loc.z, true), uevrUtils.rotator(0, rot.y, 0), false, reusable_hit_result, false)
-        w.anchor, w.x, w.y, w.z, w.yaw = anchor, loc.x, loc.y, loc.z, rot.y
+        if w.anchor == anchor and w.x == loc.x and w.y == loc.y and w.z == loc.z and w.yaw == yaw then return end
+        anchor:K2_SetWorldLocationAndRotation(uevrUtils.vector(loc.x, loc.y, loc.z, true), uevrUtils.rotator(0, yaw, 0), false, reusable_hit_result, false)
+        w.anchor, w.x, w.y, w.z, w.yaw = anchor, loc.x, loc.y, loc.z, yaw
     end)
 end)
 
@@ -1054,6 +1154,8 @@ end
 -- World references die with the level; never touch them afterwards, just forget them.
 function M.onLevelChange()
     forget()
+    asked = {}
+    lastHeld = nil
     assetCache = {}
     lastShownState = {}
     levelChangedAt = os.clock()

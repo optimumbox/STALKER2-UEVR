@@ -70,6 +70,7 @@ end
 
 local function twoHandedAimingCB(gesture, context)
     if gesture:JustActivated() then
+        if gameState.leftHandFitting then return end -- a weapon part is in that hand (stalker2/fit_parts.lua)
         TwoHandedStateActive = true
         gameState.isTwoHanding = true
         gesture.rightGripGesture:Lock()

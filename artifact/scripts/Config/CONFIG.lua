@@ -11,24 +11,33 @@ Config = {
 	dominantHand = 1,
 	sittingExperience = false,
 	recoil = true,
-	gunAlign = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, -- every gun's place in the hand: forward, right, up (cm), pitch, yaw, roll (stalker2/gun_align.lua)
-	offHandGrab = true, -- the off hand's trigger takes a long gun by its fore grip (stalker2/offhand_grab.lua)
-	offHandGrabReach = 14.0, -- how near the grip the hand must be, cm
-	handInteract = true, -- things are used by the hand that touches them (stalker2/hand_interact.lua)
+	gunKick = true, -- the drawn gun alone kicks with each shot (stalker2/gun_kick.lua); not used while recoil is on
+	aimedShots = true, -- the weapon's aimed spread for every shot and no gamepad aim assist (stalker2/aimed_shots.lua + plugin)
+	gunAlign = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, -- every gun's place in the hand: forward, right, up (cm), pitch, yaw, roll (stalker2/gun_align.lua); one gun's own: weaponProfiles[name].align
+	handInteract = true, -- things are used by the hand that touches them (stalker2/hand_interact.lua + plugin)
 	handInteractReach = 20.0, -- how near the hand must be, cm
 	handInteractLook = true, -- with no hand near anything, looking at things works as before
+	easyUnseenPeople = true, -- people nobody can see update less often (stalker2/unseen_people.lua)
+	offHandGrab = true, -- the off hand's trigger takes a long gun by its fore grip (stalker2/offhand_grab.lua)
+	offHandGrabReach = 14.0, -- how near the grip the hand must be, cm
 	hideCrosshair = true, -- the game's crosshair is not drawn (stalker2/crosshair.lua)
 	steadySun = true, -- sun shadows do not flicker back and forth (stalker2/steady_sun.lua)
 	flatHair = true, -- people's hair as flat cards, not single strands (stalker2/flat_hair.lua)
-	easyUnseenPeople = true, -- people nobody can see update less often (stalker2/unseen_people.lua)
 	smallLoadingBites = true, -- the world loads in smaller bites while walking (stalker2/loading_limits.lua)
-	shotsFollowSights = true, -- shots land where the sights point, with the aimed scatter and no aim assist (stalker2/sight_line.lua)
-	gunKick = true, -- the gun alone kicks with each shot (stalker2/gun_kick.lua); not used while recoil is on
+	shotsFollowSights = true, -- shots land where the sights point, not along the bore below them (stalker2/sight_line.lua)
 	hapticFeedback = true,
 	twoHandedAiming = true,
 	twoHandGameLeftGrip = true, -- two-handing: left hand on the game's own measured grip, game fingers (stalker2/game_left_grip.lua)
-	manualBolt = true, -- Three-Line rifle: the left hand works the bolt (stalker2/manual_bolt.lua); needs ptmShellByShell
+	manualBolt = true, -- Three-Line, M701: the left hand works the bolt (stalker2/manual_bolt.lua); the Three-Line needs ptmShellByShell
 	manualBoltCycle = true, -- ... and does so after every shot
+	fitPartsByHand = true, -- a silencer / sight / under-barrel launcher picked in the selector is fitted by the left hand (stalker2/fit_parts.lua)
+	fitPartsRadius = 6.0, -- how near its place it has to be, cm (launchers: + 2)
+	fitPartsSightRadius = 3.0, -- ... a sight
+	fitPartsTurn = 120, -- how far a silencer is turned on, degrees
+	fireSwitchByHand = true, -- the fire mode switch on the gun is worked by the left hand (stalker2/fire_switch.lua)
+	fireSwitchRadius = 6.5, -- how near the fingers have to be to its lever, cm
+	fireSwitchAlong = 0.0, -- the pinch: farther out on the lever, cm
+	fireSwitchOut = 0.0, -- ... farther away from the gun's side, cm
 	manualShotgunPump = true, -- pump shotguns: pump by hand after each shot (stalker2/manual_pump.lua)
 	handsMode = 1,  -- 1 = glove hands, 2 = IK arms (scripts/hands.lua, libs/ik.lua + data/ik_parameters.json)
     -- Virtual Stock
@@ -71,11 +80,9 @@ Config = {
     flashlightForwardOffset = 0.0,   -- cm
     flashlightUpOffset = 0.0,        -- cm
     flashlightRightOffset = 0.0,     -- cm
-    ikFullBody = false,              -- IK Arms mode: show the game's own body/legs under the IK arms (stalker2/ik_full_body.lua)
-    ikFullBodyShoulderSmoothing = 0.35, -- seconds; IK full body: filters the body's walk / jump animation out of the IK shoulders (0 = exact pin)
-    ikFullBodyShoulderHeight = 0.0,  -- cm; IK full body: raises (+) / lowers (-) the IK shoulders relative to the body's
-    ikFullBodyShoulderWidth = 0.0,   -- cm; IK full body: each IK shoulder pushed outward (+) / inward (-)
-    ikFullBodyShoulderForward = 0.0, -- cm; IK full body: IK shoulders pushed forward (+) / back (-)
+    ikFullBody = false,              -- IK Arms mode: show my own body and legs (stalker2/ik_full_body.lua)
+    ikBodyForward = -6.0,            -- cm; the body and the shoulders of the arms forward (+) / back (-)
+    ikBodyUp = 0.0,                  -- cm; the shoulders higher (+) / lower (-)
 
     vrShadowsEnabled = false,
     cutscene2DModeEnabled = false,
@@ -187,6 +194,7 @@ Config = {
         keyPrimer = "0x87",    -- luakey name of the primer: VK_F24, bound to nothing
         keyRetry = true,       -- weapon-slot keys: press once more if the equipped weapon did not change
         keyQuietSticks = true, -- zero sticks/triggers while a gesture key is delivered, so moving doesn't flip the game back to gamepad mode and eat the key
+        directEquip = true,    -- gestures and VR wheel: the game's own input actions instead of keys, so running goes on (stalker2/input_actions.lua)
     },
 
     pickupItemGrabRadius = 15.0,          -- Sphere radius around left hand for picking up items
@@ -303,6 +311,7 @@ Config = {
             detector = { enabled = true, location = { 0.0, 0.0, 0.0 }, rotation = { 0.0, 0.0, 0.0 }, scale = 1.0 },
             grenade  = { enabled = true, location = { 0.0, -4.0, 4.0 }, rotation = { 0.0, 0.0, 0.0 }, scale = 1.0 },
             bolt     = { enabled = true, location = { 0.0, 5.0, -6.0 }, rotation = { 0.0, 0.0, 0.0 }, scale = 1.0 },
+            knife    = { enabled = true, location = { 10.0, 2.0, 2.0 }, rotation = { 180.0, 0.0, 0.0 }, scale = 1.0 },
             -- manual reload belt pouch (left hip); placement kept per ammo type in byType.<mag|shell|speedloader|rocket>
             ammo     = { enabled = true, location = { 0.0, 0.0, 0.0 }, rotation = { 0.0, 0.0, 0.0 }, scale = 1.0 },
         },

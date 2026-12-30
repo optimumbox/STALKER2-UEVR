@@ -7,7 +7,9 @@
 --   A held       left stick up / down: forward / back, left / right: lean
 --   left trigger held: the gun stays where it is while the controller moves; let go and it is held like that
 --   B: done
--- The gun itself is moved, not only its picture, so shots, sights and the hand on the grip go along.
+-- The gun itself is moved, not only its picture, so shots, sights and the hand on the grip go along, in Hands mode (the
+-- glove rides the gun) and in IK Arms (the arm is solved to the gun's grip).
+-- (From optimumbox's STALKER2-UEVR fork; reworked for IK Arms and two-handed aiming, see Base/basic.lua finishWeapon.)
 --
 -- A place is { forward, right, up (cm), pitch, yaw, roll (degrees) }, turned about the hand. Everything here is in the
 -- axes of UEVR's hand offsets: x right, y up, z back. World places are brought into the same axes (Y, Z, -X).
@@ -27,6 +29,9 @@ local held = nil                        -- where the gun stood in the world when
 local now, before = nil, nil            -- { turn, offset, grip }: given to UEVR last, and the time before
 local touched = {}                      -- states this file has turned, by address of the gun
 local dirty = false
+local one_hand = nil                    -- while held: the gun's turn from the main hand alone, before two-handed aiming
+local applied_at = -1                   -- last time there was a gun to place
+local GONE_S = 1.0
 
 -- ---- quaternions {w, x, y, z} and vectors {x, y, z} ----
 local function mul(a, b)
@@ -75,7 +80,8 @@ local function save()
 end
 
 function M.setGun(name, melee)
-	if name ~= gun_name then held, freeze, before = nil, false, nil end
+	-- `now` too: the game reuses one component for every gun, and Entry.lua clears its turn on a change
+	if name ~= gun_name then held, freeze, before, now, one_hand = nil, false, nil, nil, nil end
 	gun_name, is_melee = name, melee == true
 end
 function M.isAdjusting() return adjusting end
@@ -87,7 +93,7 @@ local function buzz(length)
 		vr.trigger_haptic_vibration(0.0, length, 150.0, 1.0, hand)
 	end)
 end
-function M.start() adjusting, armed, held, freeze, modifier = true, false, nil, false, false; push = { 0, 0, 0, 0 } end
+function M.start() applied_at = os.clock(); adjusting, armed, held, freeze, modifier = true, false, nil, false, false; push = { 0, 0, 0, 0 } end
 function M.stop()
 	if not adjusting then return end
 	adjusting, held, freeze = false, nil, false
@@ -121,9 +127,10 @@ function M.offsets(place, grip)
 	local back = inv(gun)
 	return back, sub(grip, turn(back, { place[2], place[3], -place[1] }))
 end
--- The place that has the gun stand at `at`, `rotation` for a hand at `hand_at`, `hand_rotation`.
-function M.place_for(hand_at, hand_rotation, at, rotation, grip)
-	local gun = mul(inv(hand_rotation), rotation)
+-- The place that has the gun stand at `at`, `rotation` for a hand at `hand_at`, `hand_rotation`. `aim_rotation`: what the
+-- gun's turn is measured from while two hands aim it (the line between the hands), else the hand itself.
+function M.place_for(hand_at, hand_rotation, at, rotation, grip, aim_rotation)
+	local gun = mul(inv(aim_rotation or hand_rotation), rotation)
 	local move = add(turn(inv(hand_rotation), sub(at, hand_at)), turn(gun, grip))
 	return limited({ -move[3], move[1], move[2], to_angles(gun) })
 end
@@ -149,6 +156,7 @@ end
 
 -- Each frame, before UEVR's offsets are written. grip: x right, y up, z back, in cm.
 function M.apply(weapon, state, x, y, z, delta)
+	applied_at = os.clock()
 	if is_melee or gun_name == nil then M.undo(weapon, state); return x, y, z end
 	if adjusting and not freeze and delta > 0 then
 		local place = M.pushed(current(), push, modifier, math.min(delta, 0.1))
@@ -171,19 +179,41 @@ function M.apply(weapon, state, x, y, z, delta)
 	return offset[1], offset[2], offset[3]
 end
 
--- Once UEVR has put the gun in the hand: while the trigger is held it stays where it was, and its place follows from that.
+local function turn_of(weapon)
+	local r = weapon:K2_GetComponentRotation()
+	return from_angles(r.Pitch, r.Yaw, r.Roll), r
+end
+
+-- UEVR has put the gun in the main hand, two-handed aiming has not turned it yet.
+function M.onHandPlaced(weapon)
+	one_hand = nil
+	if adjusting and freeze and not is_melee and before ~= nil then one_hand = turn_of(weapon) end
+end
+
+-- The up direction two-handed aiming rolls the gun by: the hand's, without this file's turn. Taken from the gun as it
+-- stands, a lean would count twice. `up`: the gun's own up vector, changed in place.
+function M.handUp(weapon, up)
+	if before == nil or not touched[weapon:get_address()] then return up end
+	local hand = turn(mul(turn_of(weapon), before.turn), { 0, 1, 0 })
+	up.X, up.Y, up.Z = -hand[3], hand[1], hand[2]
+	return up
+end
+
+-- The gun has its pose for this frame (one or two hands), and IK Arms has not yet moved it to the drawn arm: while the
+-- trigger is held it stays where it was, and its place follows from that.
 function M.onWeaponPlaced(weapon)
-	if not adjusting or not freeze or is_melee or before == nil then held = nil; return end
-	local l, r = weapon:K2_GetComponentLocation(), weapon:K2_GetComponentRotation()
-	local at, rotation = { l.Y, l.Z, -l.X }, from_angles(r.Pitch, r.Yaw, r.Roll)
+	if not adjusting or not freeze or is_melee or before == nil or one_hand == nil then held = nil; return end
+	local l = weapon:K2_GetComponentLocation()
+	local rotation, r = turn_of(weapon)
+	local at = { l.Y, l.Z, -l.X }
 	if held == nil then
 		held = { at = at, rotation = rotation, x = l.X, y = l.Y, z = l.Z, pitch = r.Pitch, yaw = r.Yaw, roll = r.Roll }
 		buzz(0.05)
 		return
 	end
-	local hand_rotation = mul(rotation, before.turn)
-	local hand_at = add(at, turn(rotation, before.offset))
-	store(M.place_for(hand_at, hand_rotation, held.at, held.rotation, before.grip))
+	local hand_rotation, aim_rotation = mul(one_hand, before.turn), mul(rotation, before.turn)
+	local hand_at = add(at, turn(one_hand, before.offset))
+	store(M.place_for(hand_at, hand_rotation, held.at, held.rotation, before.grip, aim_rotation))
 	local uevrUtils = require("libs/uevr_utils")
 	weapon:K2_SetWorldLocationAndRotation(uevrUtils.vector(held.x, held.y, held.z), uevrUtils.rotator(held.pitch, held.yaw, held.roll), false, reusable_hit_result, false)
 end
@@ -197,6 +227,8 @@ function M.onInput(state)
 		if (buttons & DONE) == 0 then letting_go = false else pad.wButtons = buttons & ~DONE end
 	end
 	if not adjusting then return false end
+	-- the gun was put away: the sticks belong to the player again
+	if gun_name == nil or is_melee or os.clock() - applied_at > GONE_S then M.stop(); return false end
 	local menu = uevr.params.functions.is_drawing_ui ~= nil and uevr.params.functions.is_drawing_ui()
 	if menu then armed = false end
 	if not menu and not armed and (buttons & (A | DONE)) == 0 and pad.bLeftTrigger < 60 then armed = true end
@@ -220,6 +252,8 @@ function M.drawMenu()
 	if not imgui.tree_node("Weapon Alignment (move, turn, height)") then return end
 	if gun_name == nil or is_melee then
 		imgui.text("Take a gun in your hand to adjust it.")
+	elseif Config.virtualGunstock then
+		imgui.text("Not used while Virtual Gunstock is on: that one holds the gun to your head.")
 	else
 		imgui.text("In your hand: " .. tostring(gun_name))
 		local changed, on = imgui.checkbox("Adjust with the controllers", adjusting)

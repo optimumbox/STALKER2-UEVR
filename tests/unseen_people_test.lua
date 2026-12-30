@@ -10,7 +10,7 @@ local function person(seen, distance)
 	local a, p = id(), { seen = seen, distance = distance, interval = 0, hair = { part(true), part(false) }, body = { part(true), part(true) } }
 	p.body[2].interval = 0.2 -- slower than ours by itself
 	p.get_address = function() return a end
-	p.CharacterMovement = { SetComponentTickIntervalAndCooldown = function(_, v) alive(p) p.interval = v end }
+	p.CharacterMovement = { GetComponentTickInterval = function() alive(p) return p.interval end, SetComponentTickIntervalAndCooldown = function(_, v) alive(p) p.interval = v end }
 	p.Mesh = { WasRecentlyRendered = function() alive(p) return p.seen end }
 	p.GetDistanceTo = function() return p.distance end
 	p.K2_GetComponentsByClass = function(_, class) alive(p) return class.name:find("Groom") and p.hair or p.body end
@@ -41,6 +41,7 @@ people = {}; for i = 1, 10 do people[i] = person(false, 9000) end; repeat looks(
 is("a few at a time", M.count(), M.PER_LOOK); looks(10); is("then everyone", M.count(), 10)
 config.easyUnseenPeople = false; looks(1); is("switched off", M.count(), 0); is("all normal", people[1].interval, 0); is("all bodies normal", people[1].body[1].interval, 0); is("all hair back", people[10].hair[1].on, true)
 config.easyUnseenPeople = true; looks(10); is("slowed again", people[5].interval, M.WALK_S); reset(); is("scripts reloaded", people[5].interval, 0)
+people = { person(false, 9000) }; people[1].interval = 0.3; looks(M.OTHERS_EVERY + 1); is("walks slower by itself: stays so", people[1].interval, 0.3); people[1].seen = true; looks(1); is("also when seen again", people[1].interval, 0.3)
 -- Those who run normally are asked less often; those slowed at every look.
 people = { person(false, 9000), person(true, 9000) }; local asked = { 0, 0 }
 for i, p in ipairs(people) do local was = p.Mesh.WasRecentlyRendered p.Mesh.WasRecentlyRendered = function() asked[i] = asked[i] + 1 return was() end end

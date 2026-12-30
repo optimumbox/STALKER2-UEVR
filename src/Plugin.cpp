@@ -244,8 +244,15 @@ void Stalker2VR::on_initialize() {
 
 void Stalker2VR::on_pre_engine_tick(API::UGameEngine* engine, float delta) {
     m_game_thread_id.store(GetCurrentThreadId()); // for the aim hook's thread check
+    if(!m_ready_told) { // The scripts send their settings again (Reload plugins).
+        m_ready_told = true;
+        API::get()->dispatch_lua_event("Stalker2.PluginReady", "");
+    }
     hand_reach::on_tick();
-    if(!m_shot_aim_done && m_aim_function != 0 && ++m_shot_aim_wait >= 60) { m_shot_aim_wait = 0; hook_shot_aim(); }
+    if(!m_shot_aim_done && m_aim_function != 0 && ++m_shot_aim_wait >= SHOT_AIM_RETRY_TICKS) {
+        m_shot_aim_wait = 0;
+        hook_shot_aim();
+    }
 
     // Only runs until the aim hook is placed (normally it already is, from on_initialize).
     if(m_aim_hook_done || ++m_aim_retry_ticks < AIM_RETRY_INTERVAL_TICKS) return;
@@ -364,6 +371,7 @@ bool Stalker2VR::hook_aim() {
         PLUGIN_LOG_ONCE_ERROR("Failed to hook on_get_weapon_forward");
         return false;
     }
+    m_aim_function = *target;
     API::get()->log_info("Hooked get_weapon_origin at exe+0x%llX (found via %s)", (unsigned long long)(*target - (uintptr_t)utility::get_executable()), method);
     return true;
 }
@@ -397,6 +405,9 @@ void Stalker2VR::on_custom_event(const char* event_name, const char* event_data)
         }
     } else if(std::strcmp(event_name, "Stalker2.ShotsFollowSights") == 0) {
         m_shots_follow_sights = event_data[0] != '0';
+    } else if(std::strcmp(event_name, "Stalker2.AimedShots") == 0) { // stalker2/aimed_shots.lua
+        m_aimed_shots = event_data[0] != '0';
+        API::get()->log_info("[aim] Aimed spread and no aim assist: %s", m_aimed_shots ? "on" : "off");
     } else if(std::strcmp(event_name, "Stalker2.Hands") == 0) {
         hand_reach::on_hands(event_data);
     }
@@ -486,13 +497,12 @@ void Stalker2VR::aim_at_sight_point(API::UObject* pawn, SDK::FTransform& shot) {
 }
 
 SDK::FTransform* Stalker2VR::on_get_shot_aim(void* actor, SDK::FTransform* out_transform, int8_t type) {
-    if(g_plugin->m_shots_follow_sights && actor == (void*)API::get()->get_local_pawn(0)) {
-        // As the original without its aim assist: the plain aim.
-        const auto shot = ((get_weapon_forward_t*)g_plugin->m_aim_function)(actor, out_transform, type);
-        g_plugin->aim_at_sight_point((API::UObject*)actor, *shot);
-        return shot;
-    }
-    return g_plugin->m_original_on_get_shot_aim(actor, out_transform, type);
+    const bool to_sights = g_plugin->m_shots_follow_sights;
+    if(!(to_sights || g_plugin->m_aimed_shots) || actor != (void*)API::get()->get_local_pawn(0)) return g_plugin->m_original_on_get_shot_aim(actor, out_transform, type);
+    // As the original without its aim assist: the plain aim.
+    const auto shot = ((get_weapon_forward_t*)g_plugin->m_aim_function)(actor, out_transform, type);
+    if(to_sights) g_plugin->aim_at_sight_point((API::UObject*)actor, *shot);
+    return shot;
 }
 
 // The pawn's virtual function that gives a shot its aim: a short one that calls the plain aim's function (hooked above) and
@@ -502,6 +512,8 @@ void Stalker2VR::hook_shot_aim() {
     if(pawn == nullptr) return;
     const auto mod = (uintptr_t)utility::get_executable();
     const auto table = *(uintptr_t**)pawn;
+    if(table == m_shot_aim_table) return; // Another kind of pawn (the main menu's), searched already.
+    m_shot_aim_table = table;
     uintptr_t found = 0;
     for(int i = 0; i < 700; ++i) {
         const auto fn = table[i];
@@ -538,7 +550,7 @@ namespace {
 // How far a shot may stray. kind 2: the player's guns.
 __m128 Stalker2VR::on_get_scatter(void* actor, int kind, void* state) {
     const auto original = g_plugin->m_original_on_get_scatter;
-    if(kind != 2 || !g_plugin->m_shots_follow_sights || actor == nullptr || actor != (void*)API::get()->get_local_pawn(0)) return original(actor, kind, state);
+    if(kind != 2 || !g_plugin->m_aimed_shots || actor == nullptr || actor != (void*)API::get()->get_local_pawn(0)) return original(actor, kind, state);
     const auto weapon = *(uint8_t**)((uint8_t*)actor + PAWN_WEAPON);
     if(weapon == nullptr) return original(actor, kind, state);
     auto& states = *(uint32_t*)(weapon + WEAPON_STATES);

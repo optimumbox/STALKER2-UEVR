@@ -10,7 +10,9 @@ uevr = { api = { dispatch_custom_event = function(_, name, data) sent[#sent + 1]
 	sdk = { callbacks = { on_lua_event = function(f) on_event = f end, on_script_reset = function() end } } }
 local config = { dominantHand = 1 }
 local game = {}
-local left, right = {}, {}
+local function grip() return { IsLocked = function(g) return g.locked == true end, Lock = function(g) g.locked = true end, Unlock = function(g) g.locked = false end } end
+local left, right = grip(), grip()
+package.preload["stalker2.mag_reload"] = function() return { isHandOverlappingMag = function() return at_mag end } end
 package.preload["libs/uevr_utils"] = function() return { registerPreEngineTickCallback = function(f) tick = f end, registerPreLevelChangeCallback = function() end } end
 package.preload["libs/controllers"] = function() return { getController = function(id) return { get_address = function() return 100 + id end } end } end
 package.preload["Config.CONFIG"] = function() return config end
@@ -19,6 +21,7 @@ package.preload["stalker2.gripgesture"] = function() return { inZone = function(
 package.preload["gestures.motioncontrollergestures"] = function() return { LeftGripAction = left, RightGripAction = right } end
 physicalThrowDefersGrip = function() return defers end
 ptmBlocksTwoHanding = function() return busy end
+at_mag = false
 local M = require("stalker2.hand_interact")
 
 local function is(what, a, b) if a ~= b then error(string.format("%s: %s, expected %s", what, tostring(a), tostring(b)), 2) end end
@@ -39,15 +42,16 @@ clock = clock + 1; tick(); is("no news, no message", #sent, 1); clock = clock + 
 
 is("nothing near", poll(RB), RB); rest()
 target("right thing"); is("felt", buzzes, 1)
-is("the squeeze uses it", poll(RB, 0, 0), X); is("held", poll(RB, 0, 0), X)
+is("the squeeze uses it", poll(RB, 0, 0), X); is("held", poll(RB, 0, 0), X); is("no holster from the same squeeze", right.locked, true)
 is("another pad, idle", poll(0, 1), 0); is("still held", poll(RB, 0, 0), X); rest()
-is("let go", poll(0), 0)
+is("let go", poll(0), 0); is("free again", right.locked, false)
 is("the other hand", poll(LB), LB); rest()
 is("a tap is long enough", poll(RB), X); is("after it", poll(0), X); rest(); is("over", poll(0), 0)
 
 target("none"); poll(RB); target("right thing"); is("squeezed before it was near", poll(RB), RB); rest()
 target("left item"); is("a loose item is taken in the hand", poll(LB), LB); rest()
 target("left thing"); is("left", poll(LB, 0, 0), X); rest()
+at_mag = true; is("at the magazine", poll(LB), LB); rest(); at_mag = false
 zone = true; is("at a holster", poll(LB), LB); rest(); zone = false
 defers = true; is("a grenade in the hand", poll(LB), LB); rest(); defers = false
 busy = true; is("reloading", poll(LB), LB); rest(); clock = clock + 1; tick()

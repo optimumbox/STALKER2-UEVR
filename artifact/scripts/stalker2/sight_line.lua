@@ -47,4 +47,8 @@ uevrUtils.registerPreEngineTickCallback(function()
 	end)
 end)
 
+uevr.sdk.callbacks.on_lua_event(function(name)
+	if name == "Stalker2.PluginReady" then told_on, told_sight = nil, nil end
+end)
+
 return M

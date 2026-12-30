@@ -251,6 +251,51 @@ function GameStateManager:CheckMenuState()
     self.inMenu = false
 end
 
+-- UEVR only knows objects made after it was injected, or shown to it once. The UI manager is made at game start and no
+-- property or function leads to it, so it was never found: the trade screen (and any screen opened with a weapon in the
+-- hands) was no menu to the scripts and hung on the head (2026-12-29). Here the game's own object list is gone through once,
+-- a slice per tick (it sits near the start: number 38,004 of some 450,000), and the manager is shown to UEVR. It lives as
+-- long as the game does.
+local uiSearch = { at = 0, tries = 0, nextAt = 0, startedAt = nil }
+local UI_SEARCH_SLICE_S = 0.0007
+local UI_SEARCH_TRIES, UI_SEARCH_PAUSE_S = 5, 10
+local function searchUIManager(class)
+    if uiSearch.tries >= UI_SEARCH_TRIES or os.clock() < uiSearch.nextAt then return nil end
+    local started = os.clock()
+    uiSearch.startedAt = uiSearch.startedAt or started
+    local found = nil
+    local ok, err = pcall(function()
+        local objects = uevr.api:get_uobject_array()
+        local count = objects:get_object_count()
+        local wanted = class:get_address()
+        local default = class:get_class_default_object()
+        default = default ~= nil and default:get_address() or 0
+        while uiSearch.at < count and found == nil and os.clock() - started < UI_SEARCH_SLICE_S do
+            for i = uiSearch.at, math.min(uiSearch.at + 63, count - 1) do
+                local object = objects:get_object(i)
+                local c = object ~= nil and object:get_class() or nil
+                if c ~= nil and c:get_address() == wanted and object:get_address() ~= default then
+                    found = object
+                    break
+                end
+            end
+            uiSearch.at = uiSearch.at + 64
+        end
+        if found == nil and uiSearch.at >= count then
+            uiSearch.at, uiSearch.tries, uiSearch.nextAt = 0, uiSearch.tries + 1, os.clock() + UI_SEARCH_PAUSE_S
+            uevr.params.functions.log_info("[Menu] UI manager not found among " .. count .. " objects")
+        end
+    end)
+    if not ok then
+        uiSearch.tries = UI_SEARCH_TRIES
+        uevr.params.functions.log_info("[Menu] UI manager search failed: " .. tostring(err))
+        return nil
+    end
+    if found == nil or not UEVR_UObjectHook.exists(found) then return nil end
+    uevr.params.functions.log_info(string.format("[Menu] UI manager found within %.1f s", os.clock() - uiSearch.startedAt))
+    return found
+end
+
 -- Get or find the live UIManagerEx instance (cached per session)
 function GameStateManager:GetUIManager()
     -- Return cached instance if still valid
@@ -271,7 +316,8 @@ function GameStateManager:GetUIManager()
             return inst
         end
     end
-    return nil
+    self.uiManager = searchUIManager(self.uiManagerClass)
+    return self.uiManager
 end
 
 -- Check if player is in inventory, PDA, storage/stash, or trader menu
@@ -674,6 +720,8 @@ function GameStateManager:find_scope_mesh_uncached(parent_mesh)
     -- Bug D fix: search grandchildren too so nested scopes (on rails) are found.
     local fallback = nil
     for _, component in ipairs(child_components) do
+        -- a sight still in the player's hand (stalker2/fit_parts.lua): the hidden one on the gun does not count yet
+        if self.pendingPartAddr ~= nil and component and component:get_address() == self.pendingPartAddr then goto nextComponent end
         -- Case-insensitive (2026-09-08): DLC attachments use mixed-case component names
         -- ("WeaponAttachmentSM_Wpn_Gp3a_Scope_01...") and were never detected before.
         if sm_class and component:is_a(sm_class) and is_scope_name(component) then
@@ -696,6 +744,7 @@ function GameStateManager:find_scope_mesh_uncached(parent_mesh)
                 end
             end
         end
+        ::nextComponent::
     end
     return fallback
 end

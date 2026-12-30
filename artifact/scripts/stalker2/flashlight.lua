@@ -1,4 +1,4 @@
--- Switches the player's flashlight by the game's own functions, not by its key.
+-- Switches the player's flashlight by the game's own functions, not by its key. (From optimumbox's STALKER2-UEVR fork.)
 --
 -- The key (L) goes through the game's choice between keyboard and gamepad and its tap or hold (held = night vision), and most of
 -- the presses were lost there: 104 in one session, few of them seen. ForceTurnOn/OffFlashlight go straight to the player's

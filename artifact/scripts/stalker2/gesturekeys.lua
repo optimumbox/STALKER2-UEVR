@@ -13,11 +13,15 @@
 --      "primer" key is tapped first and the real key follows GripGesture.KEY_PRIME_DELAY later.
 --   3. Verified retry for weapon slots. Those have an observable outcome (the equipped weapon),
 --      so if the game still ignored the press it is sent once more.
+--   5. No key at all (2026-12-26): step 4 stopped the player at every weapon taken from the body. The game's action is
+--      triggered directly (stalker2/input_actions.lua) for the weapon slots, detector, inventory, map and quickslots;
+--      the key, with all of the above, is only sent if that cannot be done, or did not change the weapon.
 require("Config.CONFIG")
 local GripGesture = require("stalker2.gripgesture")
 local gameState = require("stalker2.gamestate")
 local uevrUtils = require("libs/uevr_utils")
 local flashlight = require("stalker2.flashlight")
+local inputActions = require("stalker2.input_actions")
 local swapSpeed = require("stalker2.swap_speed") -- faster unequip / equip animations after a weapon-slot key
 
 local M = {}
@@ -93,6 +97,18 @@ local function sendPrimer()
     end)
 end
 
+-- the key's item has been asked for: its animations are sped up, its copy on the body goes at once
+local function asked(key)
+    swapSpeed.arm(key)
+    pcall(function() require("stalker2.body_items").onAsked(key) end)
+    if tostring(key) == "7" then pcall(function() _G.DetectorSystem.Expect() end) end
+end
+M.asked = asked -- asked for in another way (stalker2/grenade_type.lua)
+
+local function direct(key)
+    return Config.gestureTiming.directEquip ~= false and inputActions.press(key)
+end
+
 local function release(gesture, key, note)
     gameState:SendKeyUp(key)
     GripGesture.log("key " .. tostring(key) .. " up " .. note)
@@ -122,22 +138,28 @@ local function tap(key)
     sendPrimer()
     uevrUtils.setTimeout(math.ceil(primeDelay() * 1000) + 1, function()
         gameState:SendKeyDown(key)
-        swapSpeed.arm(key)
+        asked(key)
         uevrUtils.setTimeout(math.ceil(minHold() * 1000) + 1, function()
             gameState:SendKeyUp(key)
         end)
     end)
 end
 
+local watchId = 0 -- only the last slot asked for is looked at: there and back again is not an ignored press
 local function watchOutcome(key, allowRetry)
     if not WEAPON_SLOT_KEYS[tostring(key)] then return end
+    watchId = watchId + 1
+    local id = watchId
     local before = equippedWeaponId()
     uevrUtils.setTimeout(OUTCOME_CHECK_MS, function()
+        if id ~= watchId then return end
         local after = equippedWeaponId()
         if after ~= before then
             GripGesture.log("key " .. tostring(key) .. " OK: " .. before .. " -> " .. after)
         elseif allowRetry and GripGesture.KEY_RETRY ~= false then
             GripGesture.log("key " .. tostring(key) .. " IGNORED (still " .. after .. ") - retrying")
+            pcall(function() uevr.params.functions.log_info("[GestureKeys] slot " .. tostring(key) .. " ignored (still "
+                .. after .. "): key") end)
             tap(key)
             watchOutcome(key, false)
         else
@@ -150,7 +172,7 @@ local function pressNow(gesture, key, token)
     if gesture.keyPressToken ~= token then return end -- superseded by a newer activation
     suppressAnalogFor(minHold() + SUPPRESS_MARGIN)
     gameState:SendKeyDown(key)
-    swapSpeed.arm(key)
+    asked(key)
     gesture.keyState = "down"
     gesture.keyDownAt = os.clock()
     GripGesture.log("key " .. tostring(key) .. " down")
@@ -163,7 +185,7 @@ end
 -- One complete key tap not tied to a gesture (primer, minimum hold, and for weapon-slot keys the verified
 -- retry). Used by stalker2/vr_wheel.lua.
 function M.sendKey(key)
-    tap(key)
+    if direct(key) then asked(key) else tap(key) end
     watchOutcome(key, true)
 end
 
@@ -187,6 +209,7 @@ end
 -- hold, so the game does not switch back to the gamepad and drop the held key.
 function M.sendKeyHeld(key, holdSeconds)
     local hold = math.max(tonumber(holdSeconds) or 0.8, minHold())
+    if Config.gestureTiming.directEquip ~= false and inputActions.hold(key, hold) then return end
     sendPrimer()
     suppressAnalogFor(primeDelay() + hold + SUPPRESS_MARGIN)
     uevrUtils.setTimeout(math.ceil(primeDelay() * 1000) + 1, function()
@@ -212,6 +235,14 @@ function M.createKeyPressCB(key, gesture_config_key)
             gesture.releaseRequested = false
             gesture.gripGesture:Lock()
 
+            if direct(key) then
+                asked(key)
+                gesture.keyState = "direct"
+                GripGesture.log("action of key " .. tostring(key) .. ", without the key")
+                watchOutcome(key, true)
+                return
+            end
+
             local delay = primeDelay()
             if delay > 0 then
                 gesture.keyState = "priming"
@@ -228,6 +259,9 @@ function M.createKeyPressCB(key, gesture_config_key)
                 gesture.releaseRequested = true
             elseif gesture.keyState == "down" then
                 scheduleRelease(gesture, key, gesture.keyPressToken)
+            elseif gesture.keyState == "direct" then
+                gesture.keyState = nil
+                gesture.gripGesture:Unlock()
             else
                 -- Nothing was sent (config-gated activation). Release unconditionally anyway -
                 -- never gate a key-up on config.

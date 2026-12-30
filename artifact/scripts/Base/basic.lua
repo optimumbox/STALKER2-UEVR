@@ -4,6 +4,7 @@ local GameState = require("stalker2.gamestate")
 local uevrUtils = require("libs/uevr_utils")
 local ikWeaponSync = require("stalker2.ik_weapon_sync")
 local gunKick = require("stalker2.gun_kick")
+local stillGun = require("stalker2.still_gun")
 local gunAlign = require("stalker2.gun_align")
 local offHandGrab = require("stalker2.offhand_grab")
 
@@ -143,6 +144,7 @@ end
 
 
 local alignedAt = nil
+local restOffset = nil -- the last one with the gun at rest, for stillGun
 
 -- Helper function to calculate socket offset
 local function update_weapon_offset(weapon_mesh, pawn)
@@ -182,6 +184,11 @@ local function update_weapon_offset(weapon_mesh, pawn)
         local child_transform = weapon_mesh:GetSocketTransform("jnt_offset", 0)
         local offset_transform = kismet_math_library:MakeRelativeTransform(child_transform, parent_transform)
         offset = offset_transform.Translation
+    end
+    if restOffset ~= nil and stillGun.isHeld(weapon_mesh) then
+        offset = Vector3f.new(restOffset.x, restOffset.y, restOffset.z)
+    else
+        restOffset = { x = offset.x, y = offset.y, z = offset.z }
     end
     -- Get socket transforms
 
@@ -293,6 +300,21 @@ uevr.sdk.callbacks.on_pre_engine_tick(function(engine, delta)
     end
 end)
 
+-- The weapon has its pose for this frame (controller offsets, two-handed rotation). In this order:
+--   1. Weapon Alignment: while it is held still for adjusting, the held pose IS the weapon's pose, so it has to be in
+--      place before IK Arms takes that pose as the true one;
+--   2. IK Arms: draw the weapon where the visible IK arm pose was solved (stalker2/ik_weapon_sync.lua). No-op in
+--      Hands mode;
+--   3. Gun Kick: Hands mode moves the drawn gun here, in IK Arms the arm carries the kick (stalker2/gun_kick.lua).
+--   4. Still Gun: a short animation of the gun is kept out of the drawn gun (stalker2/still_gun.lua).
+local function finishWeapon(weapon)
+    stillGun.beforePlaced()
+    gunAlign.onWeaponPlaced(weapon)
+    local viaRig = ikWeaponSync.onWeaponPlaced(weapon)
+    gunKick.onWeaponPlaced(weapon, viaRig)
+    stillGun.onWeaponPlaced(weapon)
+end
+
 -- Moving weapon offset and two-handed logic to on_post_calculate_stereo_view_offset
 uevr.sdk.callbacks.on_post_calculate_stereo_view_offset(function(device, view_index, world_to_meters, position, rotation, is_double)
     if not vr.is_hmd_active() then return end
@@ -319,12 +341,11 @@ uevr.sdk.callbacks.on_post_calculate_stereo_view_offset(function(device, view_in
 
     -- First apply the original weapon offset logic
     update_weapon_offset(equipped_weapon, pawn)
+    gunAlign.onHandPlaced(equipped_weapon)
 
     -- Globals from Trackers.lua
     if not left_hand_component or not right_hand_component then
-        ikWeaponSync.onWeaponPlaced(equipped_weapon)
-        gunAlign.onWeaponPlaced(equipped_weapon)
-        gunKick.onWeaponPlaced(equipped_weapon)
+        finishWeapon(equipped_weapon)
         return
     end
     
@@ -340,7 +361,7 @@ uevr.sdk.callbacks.on_post_calculate_stereo_view_offset(function(device, view_in
         local dominant_hand_rotation = dominant_hand_component:K2_GetComponentRotation()
 
         local root = equipped_weapon
-        local weapon_up_vector = root:GetUpVector()
+        local weapon_up_vector = gunAlign.handUp(root, root:GetUpVector())
         local new_direction_rot = kismet_math_library:MakeRotFromXZ(dir_to_dominant_hand, weapon_up_vector)
 
         local dir_to_dominant_hand_q = kismet_math_library:Conv_RotatorToQuaternion(new_direction_rot)
@@ -371,11 +392,7 @@ uevr.sdk.callbacks.on_post_calculate_stereo_view_offset(function(device, view_in
         Config.dominantHand == 1 and right_hand_component or left_hand_component, Config.dominantHand == 1 and left_hand_component or right_hand_component)
     if not grabOk and not offHandGrabFailed then offHandGrabFailed = true; print("[OffHandGrab] " .. tostring(grabError)) end
 
-    -- IK Arms: the weapon has its final pose for this frame - draw it where the visible IK arm pose was solved
-    -- (stalker2/ik_weapon_sync.lua). No-op in Hands mode.
-    ikWeaponSync.onWeaponPlaced(equipped_weapon)
-    gunAlign.onWeaponPlaced(equipped_weapon)
-    gunKick.onWeaponPlaced(equipped_weapon)
+    finishWeapon(equipped_weapon)
 end)
 
 -- Reset callback
@@ -506,14 +523,6 @@ uevr.params.sdk.callbacks.on_early_calculate_stereo_view_offset(
 function(device, view_index, world_to_meters, position, rotation, is_double)
 	if earlyViewDone and not Config.recoil then return end
 	earlyViewDone = true
-	GetGunFiringState()
-	gunKick.onGameView(rotation.x, GunFiringState)
-
-	-- Nearly always: no shot, and the old recoil is off. All that is below comes to this then.
-	if GunFiringState == 0 and not Config.recoil and not UpdatePrefireAimMethod then
-		RotStart, RotDiff = rotation.x, 0
-		return
-	end
 
 	-- Skip ALL recoil logic for throwables. They have no WeaponPushbackData so
 	-- GunFiringState goes stale, and ApplyRecoil() captures the wrong aim method.
@@ -522,9 +531,17 @@ function(device, view_index, world_to_meters, position, rotation, is_double)
 		RotDiff = 0
 		RotStart = rotation.x  -- keep in sync so no stale jump on next gun equip
 		UpdatePrefireAimMethod = false  -- discard any stale aim-method snapshot
+		gunKick.onGameView(rotation.x, false)
 		return
 	end
 
+	GetGunFiringState()
+	gunKick.onGameView(rotation.x, GunFiringState ~= nil and GunFiringState ~= 0)
+	-- Nearly always: no shot, and the old recoil is off. All that is below comes to this then.
+	if GunFiringState == 0 and not Config.recoil and not UpdatePrefireAimMethod then
+		RotStart, RotDiff = rotation.x, 0
+		return
+	end
 	if GunFiringState== 0 then
 		RotStart= rotation.x
 	end
