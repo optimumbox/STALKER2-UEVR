@@ -28,7 +28,7 @@ In the game's graphics settings choose DLSS or FSR at the quality you like, and 
 * For more speed, open the UEVR menu and turn on **Quad Views: Frame Warp**. It can show small artifacts.
 * To install by hand, use `Stalker2VR_QuadViews_Manual_Install.zip` and the README inside it.
 
-This version contains everything of the main mod up to 3.4. The mod without quad views, with its own launcher, is at [letmein-vr/STALKER2-UEVR](https://github.com/letmein-vr/STALKER2-UEVR).
+The source here contains everything of the main mod up to 3.4; the latest release may still be an older version. The mod without quad views, with its own launcher, is at [letmein-vr/STALKER2-UEVR](https://github.com/letmein-vr/STALKER2-UEVR).
 
 ### VR Tutorial
 An in-game tutorial covers the controls and features. Raise your **left controller to your eyes and pull the Left Trigger** to open it at the last page you read; the same gesture (or **B**) closes it. It can also be opened from the UEVR menu: **Stalker 2 VR > VR Tutorial**.
